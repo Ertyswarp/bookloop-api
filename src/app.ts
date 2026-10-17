@@ -5,6 +5,7 @@ import dotenv from "dotenv";
 import { prisma } from "./config/prisma";
 import authRoutes from "./modules/auth/auth.routes";
 import adminTestRoutes from "./modules/auth/admin-test.routes";
+import { errorMiddleware } from "./middlewares/error.middleware";
 
 dotenv.config();
 
@@ -42,4 +43,5 @@ app.get("/api/health/db", async (_req, res) => {
   }
 });
 
+app.use(errorMiddleware);
 export default app;
