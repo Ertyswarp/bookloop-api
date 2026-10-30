@@ -1,0 +1,27 @@
+import { Router } from "express";
+import { authMiddleware } from "../../middlewares/auth.middleware";
+
+import {
+  createBookController,
+  getAllBooksController,
+  getBookByIdController,
+  getMyBooksController,
+  updateBookController,
+  deleteBookController,
+} from "./books.controller";
+
+const router = Router();
+
+// Public routes
+router.get("/", getAllBooksController);
+
+// Protected routes
+router.get("/mine", authMiddleware, getMyBooksController);
+router.post("/", authMiddleware, createBookController);
+router.patch("/:id", authMiddleware, updateBookController);
+router.delete("/:id", authMiddleware, deleteBookController);
+
+// Public book details
+router.get("/:id", getBookByIdController);
+
+export default router;

@@ -1,4 +1,3 @@
-
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
@@ -6,6 +5,9 @@ import { prisma } from "./config/prisma";
 import authRoutes from "./modules/auth/auth.routes";
 import adminTestRoutes from "./modules/auth/admin-test.routes";
 import { errorMiddleware } from "./middlewares/error.middleware";
+import bookRoutes from "./modules/books/books.routes";
+import loanRoutes from "./modules/loans/loans.routes";
+import { transactionErrorMiddleware } from "./middlewares/transaction-error.middleware";
 
 dotenv.config();
 
@@ -15,6 +17,8 @@ app.use(cors());
 app.use(express.json());
 app.use("/api/auth", authRoutes);
 app.use("/api/admin", adminTestRoutes);
+app.use("/api/books", bookRoutes);
+app.use("/api/loans", loanRoutes);
 
 // Vérifier que l'API fonctionne
 app.get("/api/health", (_req, res) => {
@@ -43,5 +47,6 @@ app.get("/api/health/db", async (_req, res) => {
   }
 });
 
+app.use(transactionErrorMiddleware);
 app.use(errorMiddleware);
 export default app;
