@@ -1,540 +1,256 @@
 # BookLoop API
 
-Backend REST de **BookLoop**, une application web permettant aux utilisateurs de partager, prêter et emprunter des livres entre particuliers.
+REST API for **BookLoop**, a book-sharing application built for the **Software Engineering course at ESILV**. Users can register, list books, discover available books, request loans, and manage lending and returns.
 
-Ce projet est développé dans le cadre du module **Software Engineering — ESILV**.
+**Repository:** https://github.com/Ertyswarp/bookloop-api  
+**Frontend:** https://github.com/Ertyswarp/bookloop-app
 
-## 1. Technologies utilisées
+## MVP features
 
-- **Node.js 24** — Environnement d'exécution JavaScript
-- **Express 5** — Framework pour l'API REST
-- **TypeScript** — Langage du backend
-- **PostgreSQL 17** — Base de données relationnelle
-- **Prisma ORM 6.19.3** — Modèles, accès aux données et migrations
-- **Docker / Docker Compose** — Conteneurisation de l'API et de PostgreSQL
-- **JWT + bcrypt** — Authentification et sécurité
-- **Zod** — Validation des données
-- **Vitest + Supertest** — Tests automatisés
+- Registration, login, and profile retrieval with JWT authentication.
+- User roles (`USER` and `ADMIN`) and authorization middleware.
+- Book creation, listing, editing, deletion, and visibility management.
+- Public catalog containing available books from active owners.
+- Borrowing requests, acceptance, rejection, cancellation, handover, and return.
+- Validation and ownership checks, with transaction-based handling of competing loan acceptances.
+- Health checks and automated API integration tests.
 
-## 2. Prérequis
+## Technology stack
 
-Avant de commencer, installer :
+- Node.js 24, Express 5, TypeScript
+- PostgreSQL 17 and Prisma ORM 6.19.3
+- Zod for request validation
+- JWT and bcrypt for authentication
+- Docker / Docker Compose
+- Vitest and Supertest
 
-- Git
-- Node.js 24 et npm
-- Docker Desktop
-- Visual Studio Code (recommandé)
+## Prerequisites
 
-Vérifier les installations :
+Git, Node.js 24 and npm, and Docker Desktop (or Docker Engine with Compose). Commands below use PowerShell on Windows. If PowerShell blocks `npm` or `npx`, run `npm.cmd` and `npx.cmd` instead.
 
-```bash
-node -v
-npm -v
-git --version
-docker --version
-docker compose version
-```
-
-**Note Windows :** si PowerShell bloque la commande `npm` à cause de sa politique d'exécution, utiliser `npm.cmd` à la place de `npm`, et `npx.cmd` à la place de `npx`.
-
-Les commandes ci-dessous sont présentées pour PowerShell.
-
-## 3. Cloner le projet
+## Quick start: API and database in Docker
 
 ```powershell
 git clone https://github.com/Ertyswarp/bookloop-api.git
 cd bookloop-api
-```
-
-Installer les dépendances :
-
-```powershell
-npm.cmd ci
-```
-
-`npm ci` installe les dépendances à partir du fichier `package-lock.json` afin de reproduire les versions utilisées dans le projet.
-
-## 4. Configurer les variables d'environnement
-
-Créer un fichier `.env` à la racine du projet.
-
-Il est possible de partir du fichier `.env.example` :
-
-```powershell
 Copy-Item .env.example .env
 ```
 
-Configurer les variables suivantes :
+Edit `.env` with values appropriate to your local configuration. The following illustrates the relevant variables; use the actual `.env.example` and Compose configuration as the source of truth for database credentials and connections:
 
 ```dotenv
-DB_PASSWORD=choisir_un_mot_de_passe_local
-DATABASE_URL="postgresql://bookloop:choisir_un_mot_de_passe_local@localhost:5432/bookloop?schema=public"
+DB_PASSWORD=choose_a_local_password
+DATABASE_URL="postgresql://bookloop:choose_a_local_password@localhost:5432/bookloop?schema=public"
 PORT=3000
-
-JWT_SECRET=remplacer_par_un_secret_aleatoire
-JWT_EXPIRES_IN=1h
+JWT_SECRET=replace_with_a_random_secret_of_at_least_32_characters
 ```
 
-Le mot de passe dans `DATABASE_URL` doit correspondre à `DB_PASSWORD`. En cas de caractères spéciaux, encoder correctement le mot de passe dans l'URL PostgreSQL.
-
-Générer un secret JWT aléatoire :
+Generate a JWT secret with:
 
 ```powershell
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-Copier la valeur obtenue dans `JWT_SECRET`.
-
-**Sécurité :** ne jamais envoyer `.env`, `.env.test`, un mot de passe ou un JWT sur GitHub.
-
-## 5. Démarrer PostgreSQL avec Docker
-
-Ouvrir Docker Desktop et attendre que Docker Engine soit opérationnel.
-
-Démarrer uniquement PostgreSQL :
+Start the services:
 
 ```powershell
-docker compose up -d db
-```
-
-Vérifier son état :
-
-```powershell
+docker compose up -d --build
 docker compose ps
 ```
 
-Le conteneur `bookloop-db` doit être démarré et afficher l'état `healthy`.
-
-La base de données principale s'appelle `bookloop` et utilise le port `5432`.
-
-Les données sont conservées dans un volume Docker persistant.
-
-## 6. Initialiser la base de données
-
-Le schéma Prisma est défini dans :
-
-```text
-prisma/schema.prisma
-```
-
-Les migrations sont versionnées dans :
-
-```text
-prisma/migrations/
-```
-
-Appliquer les migrations existantes :
+The API is normally available at `http://localhost:3000`. Check:
 
 ```powershell
+Invoke-RestMethod http://localhost:3000/api/health
+Invoke-RestMethod http://localhost:3000/api/health/db
+```
+
+**Database setup:** On a fresh installation, apply the versioned Prisma migrations using the method appropriate to the environment. For example, when Prisma runs locally against the published database port:
+
+```powershell
+npm.cmd ci
 npx.cmd prisma migrate deploy
-```
-
-Générer Prisma Client :
-
-```powershell
 npx.cmd prisma generate
 ```
 
-**Important :** lors de l'installation du projet, utiliser `prisma migrate deploy` pour appliquer les migrations existantes. Ne pas utiliser `prisma migrate dev --name init_bookloop` pour recréer la migration initiale.
+For a Compose-managed API, confirm its startup/migration procedure in `docker-compose.yml` before assuming migrations run automatically. The database hostname is normally `db` inside Compose and `localhost` when accessing the published port from Windows; these require environment-specific connection URLs.
 
-Pour visualiser les modèles :
-
-```powershell
-npx.cmd prisma studio
-```
-
-Prisma Studio est généralement accessible sur :
-
-http://localhost:5555
-
-### Modèles actuellement définis
-
-| Modèle | Description |
-|---|---|
-| User | Utilisateurs, profils et rôles |
-| Book | Catalogue de livres |
-| Loan | Demandes d'emprunt et prêts |
-| Review | Évaluations et réputation |
-| Report | Signalements |
-| AuditLog | Historique des actions sensibles |
-
-## 7. Lancer le backend en développement
-
-S'assurer que PostgreSQL fonctionne dans Docker.
-
-Démarrer l'API :
-
-```powershell
-npm.cmd run dev
-```
-
-L'API sera accessible sur :
-
-http://localhost:3000
-
-Endpoints de vérification :
-
-**GET `/api/health`**
-
-Réponse attendue :
-
-```json
-{
-  "status": "ok",
-  "service": "bookloop-api"
-}
-```
-
-**GET `/api/health/db`**
-
-Réponse attendue :
-
-```json
-{
-  "status": "ok",
-  "database": "connected"
-}
-```
-
-Le deuxième endpoint vérifie la connexion à PostgreSQL.
-
-## 8. Lancer l'API avec Docker
-
-Le backend possède également un `Dockerfile`.
-
-Pour exécuter Express et PostgreSQL dans Docker :
-
-1. Arrêter le serveur Express éventuellement lancé sur Windows.
-2. Vérifier la configuration du fichier `.env`.
-3. Construire et démarrer les conteneurs.
-
-```powershell
-docker compose build api
-docker compose up -d
-```
-
-Afficher les conteneurs :
-
-```powershell
-docker compose ps
-```
-
-Afficher les logs de l'API :
-
-```powershell
-docker compose logs --tail=50 api
-```
-
-Le backend sera accessible sur :
-
-http://localhost:3000
-
-**Attention :** dans Docker Compose, la connexion PostgreSQL utilise le nom du service `db` au lieu de `localhost`.
-
-Ne pas lancer simultanément Express sur Windows et Express dans Docker avec le même port `3000`.
-
-Pour arrêter les services :
+To stop containers without removing their persistent data:
 
 ```powershell
 docker compose down
 ```
 
-Ne pas utiliser `docker compose down -v` sauf si la suppression des volumes et des données PostgreSQL est volontaire.
+Do not use `docker compose down -v` unless deleting the database volume is intentional.
 
-## 9. Endpoints REST actuellement disponibles
+## Local development
 
-| Méthode | Endpoint | Description | Authentification |
+To run Express outside Docker while retaining PostgreSQL in Docker:
+
+```powershell
+docker compose up -d db
+npm.cmd ci
+npx.cmd prisma migrate deploy
+npx.cmd prisma generate
+npm.cmd run dev
+```
+
+Do not run the local Express server and the Compose API container on port 3000 at the same time. If needed, stop the API container with `docker compose stop api`.
+
+## API endpoints
+
+**Authentication:** Private endpoints require `Authorization: Bearer <JWT>`.
+
+| Method | Endpoint | Purpose | Auth |
 |---|---|---|---|
-| GET | `/api/health` | État de l'API | Non |
-| GET | `/api/health/db` | État de la connexion PostgreSQL | Non |
-| POST | `/api/auth/register` | Inscription | Non |
-| POST | `/api/auth/login` | Connexion et génération d'un JWT | Non |
-| GET | `/api/auth/me` | Profil de l'utilisateur connecté | JWT |
-| GET | `/api/admin/test` | Test temporaire du RBAC | ADMIN |
+| GET | `/api/health` | API health | No |
+| GET | `/api/health/db` | Database health | No |
+| POST | `/api/auth/register` | Register | No |
+| POST | `/api/auth/login` | Obtain JWT | No |
+| GET | `/api/auth/me` | Current user | Yes |
+| GET | `/api/books` | Available books catalog | No |
+| GET | `/api/books/:id` | Available book details | No |
+| GET | `/api/books/mine` | Current user's books | Yes |
+| POST | `/api/books` | Add a book | Yes |
+| PATCH | `/api/books/:id` | Edit an owned book | Yes |
+| DELETE | `/api/books/:id` | Delete an eligible owned book | Yes |
+| POST | `/api/loans` | Request a loan | Yes |
+| GET | `/api/loans/mine` | Borrowed and lent loans | Yes |
+| PATCH | `/api/loans/:id/accept` | Accept a request (owner) | Yes |
+| PATCH | `/api/loans/:id/reject` | Reject a request (owner) | Yes |
+| PATCH | `/api/loans/:id/cancel` | Cancel a request (borrower) | Yes |
+| PATCH | `/api/loans/:id/start` | Confirm handover (owner) | Yes |
+| PATCH | `/api/loans/:id/return` | Confirm return (owner) | Yes |
 
-La route `/api/admin/test` est temporaire et sera retirée avant la livraison finale.
+A temporary RBAC test route, `/api/admin/test`, may still be present for development; it should not be treated as a production feature.
 
-### Exemple d'inscription
-
-**POST `/api/auth/register`**
+### Example: register and sign in
 
 ```json
 {
   "name": "Alice",
   "email": "alice@example.com",
-  "password": "TestPassword123!"
+  "password": "ExamplePassword123!"
 }
 ```
 
-### Exemple de connexion
+Send this body to `POST /api/auth/register`. Use `email` and `password` with `POST /api/auth/login`. On successful login the API returns a `token` and public `user` data. The issued JWT currently expires after **one hour**.
 
-**POST `/api/auth/login`**
+### Example: create a book
+
+`POST /api/books`, authenticated:
 
 ```json
 {
-  "email": "alice@example.com",
-  "password": "TestPassword123!"
+  "title": "1984",
+  "author": "George Orwell",
+  "genre": "Dystopian Fiction",
+  "condition": "Good"
 }
 ```
 
-Une connexion réussie retourne un JWT et les informations publiques du compte.
+The backend derives ownership from the authenticated user. A newly created book starts as `AVAILABLE`.
 
-### Utiliser une route protégée
-
-Envoyer le JWT dans l'en-tête HTTP :
-
-```http
-Authorization: Bearer <JWT>
-```
-
-Les rôles définis sont :
-
-- `USER` : utilisateur standard
-- `ADMIN` : administrateur
-
-Les nouveaux comptes sont créés avec le rôle `USER`.
-
-Pour tester les endpoints REST, utiliser Thunder Client, Postman ou un autre client HTTP.
-
-## 10. Configurer les tests automatisés
-
-Les tests d'intégration utilisent une base séparée appelée `bookloop_test`.
-
-**Ne pas utiliser la base principale `bookloop` pour les tests qui créent ou suppriment des données.**
-
-### 10.1 Créer la base de test
-
-Avec PostgreSQL démarré :
-
-```powershell
-docker exec bookloop-db psql -U bookloop -d postgres -c "CREATE DATABASE bookloop_test;"
-```
-
-La création est à effectuer une seule fois. Si la base existe déjà, ne pas la recréer.
-
-### 10.2 Appliquer les migrations à la base de test
-
-Dans PowerShell :
-
-```powershell
-$env:DATABASE_URL = (Get-Content .env | Where-Object { $_ -match '^DATABASE_URL=' } | Select-Object -First 1) -replace '^DATABASE_URL=', ''
-$env:DATABASE_URL = $env:DATABASE_URL.Trim('"') -replace '/bookloop\?', '/bookloop_test?'
-```
-
-Vérifier la base ciblée sans afficher les identifiants :
-
-```powershell
-([uri]$env:DATABASE_URL).AbsolutePath
-```
-
-Le résultat doit être :
+### Loan lifecycle
 
 ```text
-/bookloop_test
+REQUESTED -> ACCEPTED -> ONGOING -> RETURNED
+          \-> REJECTED
+REQUESTED -> CANCELLED
 ```
 
-Si la base ciblée est correcte :
+When the owner accepts a request, the book is reserved as `LOANED` and other pending requests for that book are rejected. The owner confirms handover and return in this MVP. On return, the book becomes `AVAILABLE` again.
+
+Loan status transitions and book modifications are checked on the server, not only in the React interface. The implementation uses serializable Prisma transactions and retry handling for serialization conflicts. This is not a substitute for broader load and security testing.
+
+## Database models
+
+The Prisma schema (`prisma/schema.prisma`) defines `User`, `Book`, `Loan`, `Review`, `Report`, and `AuditLog`. Core MVP functionality uses the first three. Models for future features should not be interpreted as completed frontend functionality.
+
+Migrations live in `prisma/migrations/` and must be applied to new databases. Prisma Studio can be launched with:
 
 ```powershell
-npx.cmd prisma migrate deploy
+npx.cmd prisma studio
 ```
 
-Puis supprimer la variable temporaire :
+## Testing
 
-```powershell
-Remove-Item Env:DATABASE_URL
-```
+Automated tests run with Vitest and Supertest. The current suite covers:
 
-### 10.3 Créer `.env.test`
+| Area | Tests |
+|---|---:|
+| Health | 2 |
+| Authentication | 8 |
+| RBAC | 3 |
+| Books and loans integration | 12 |
+| Concurrent loan acceptance | 1 |
+| **Total** | **26** |
 
-Créer un fichier `.env.test` à la racine :
+The count is based on the latest reported successful run and assumes the concurrency test remains in the suite.
 
-```dotenv
-DATABASE_URL="postgresql://bookloop:mot_de_passe_local@localhost:5432/bookloop_test?schema=public"
-JWT_SECRET=secret_aleatoire_distinct_pour_les_tests
-NODE_ENV=test
-```
-
-Le mot de passe PostgreSQL est le même que celui de la base de développement.
-
-Utiliser un secret JWT d'au moins 32 caractères.
-
-Le fichier `.env.test` est ignoré par Git.
-
-### 10.4 Exécuter les tests
-
-```powershell
-npm.cmd run test
-```
-
-Les tests utilisent Vitest et Supertest.
-
-Tests automatisés actuellement implémentés :
-
-- Health API : 2 tests
-- Authentification : 8 tests
-- RBAC : 3 tests
-
-**Total actuel : 13 tests.**
-
-La configuration de Vitest se trouve dans `vitest.config.mts` et l'initialisation des tests dans `tests/setup.ts`.
-
-## 11. Vérifier et compiler le projet
-
-Vérification TypeScript :
-
-```powershell
-npm.cmd run typecheck
-```
-
-Compilation du backend :
-
-```powershell
-npm.cmd run build
-```
-
-Exécution des tests :
-
-```powershell
-npm.cmd run test
-```
-
-Ces vérifications sont recommandées avant chaque Pull Request.
-
-## 12. Structure du projet
-
-```text
-bookloop-api/
-├── src/
-│   ├── config/
-│   │   └── prisma.ts
-│   ├── middlewares/
-│   │   ├── auth.middleware.ts
-│   │   ├── role.middleware.ts
-│   │   └── error.middleware.ts
-│   ├── modules/
-│   │   └── auth/
-│   │       ├── auth.routes.ts
-│   │       ├── auth.controller.ts
-│   │       ├── auth.service.ts
-│   │       ├── auth.schema.ts
-│   │       └── admin-test.routes.ts
-│   ├── app.ts
-│   └── server.ts
-├── prisma/
-│   ├── schema.prisma
-│   └── migrations/
-├── tests/
-│   ├── setup.ts
-│   ├── health.test.ts
-│   ├── auth.test.ts
-│   └── rbac.test.ts
-├── Dockerfile
-├── .dockerignore
-├── docker-compose.yml
-├── prisma.config.ts
-├── vitest.config.mts
-├── tsconfig.json
-├── package.json
-└── README.md
-```
-
-### Architecture des modules
-
-Le backend suit une architecture modulaire :
-
-- `routes` : définit les endpoints REST.
-- `controllers` : traite les requêtes et les réponses HTTP.
-- `services` : contient la logique métier.
-- `schemas` : valide les données avec Zod.
-- `middlewares` : authentification, autorisation et gestion des erreurs.
-- `prisma` : modèles et accès PostgreSQL.
-
-## 13. Collaboration GitHub
-
-Dépôt backend :
-
-https://github.com/Ertyswarp/bookloop-api
-
-Dépôt frontend :
-
-https://github.com/Ertyswarp/bookloop-app
-
-Pour développer une fonctionnalité, utiliser de préférence une branche dédiée :
-
-```powershell
-git switch main
-git pull origin main
-git switch -c feature/nom-fonctionnalite
-```
-
-Après les modifications :
+**Safety:** Tests that create or delete records must use the dedicated `bookloop_test` database, never the development database. Configure `.env.test` locally with a test database URL and a test JWT secret. Do not commit it. Ensure `vitest.config.mts` / `tests/setup.ts` load the expected test environment before running tests.
 
 ```powershell
 npm.cmd run typecheck
 npm.cmd run build
-npm.cmd run test
-git add .
-git diff --cached --check
-git commit -m "feat: description de la fonctionnalite"
-git push -u origin feature/nom-fonctionnalite
+npm.cmd test
+npm.cmd test -- tests/loans.concurrency.test.ts
 ```
 
-Créer ensuite une Pull Request vers `main` pour permettre la revue du code avant l'intégration.
+The concurrency test sends two loan acceptances in parallel and checks the resulting HTTP responses and persisted database states. Passing it does not guarantee the absence of every possible race condition.
 
-Ne pas envoyer sur GitHub les fichiers `.env`, `.env.test`, les JWT ou les mots de passe.
+## Project architecture
 
-
-**Note pour Windows PowerShell :** si les commandes `npm` ou `npx` sont bloquées par la politique d'exécution des scripts PowerShell, utilisez respectivement `npm.cmd` et `npx.cmd`.
-
-Exemple :
-
-```powershell
-npm.cmd install
-npm.cmd run dev
-npx.cmd prisma generate
+```text
+src/
+  config/prisma.ts
+  middlewares/
+    auth.middleware.ts
+    role.middleware.ts
+    error.middleware.ts
+    transaction-error.middleware.ts
+  modules/
+    auth/
+    books/
+      books.routes.ts
+      books.controller.ts
+      books.service.ts
+      books.schema.ts
+    loans/
+      loans.routes.ts
+      loans.controller.ts
+      loans.service.ts
+      loans.schema.ts
+  utils/transaction.ts
+  app.ts
+  server.ts
+prisma/
+  schema.prisma
+  migrations/
+tests/
+  health.test.ts
+  auth.test.ts
+  rbac.test.ts
+  loans.integration.test.ts
+  loans.concurrency.test.ts
 ```
 
-Les deux formes exécutent les mêmes outils. Sur Linux et macOS, utilisez simplement `npm` et `npx`.
+- **Routes** map HTTP paths to handlers and middleware.
+- **Controllers** validate input and determine HTTP responses.
+- **Services** implement business rules and Prisma operations.
+- **Schemas** validate incoming data with Zod.
+- **Middleware** handles authentication, authorization, and errors.
 
+## Security and limitations
 
+- Never commit `.env`, `.env.test`, JWTs, passwords, or production secrets.
+- Passwords are hashed with bcrypt and protected routes validate JWTs.
+- Ownership and loan transitions are enforced by the API.
+- CORS, rate limiting, dependency review, deployment hardening, monitoring, and comprehensive concurrency testing require further work before production.
+- The MVP does not include messaging, email notifications, reviews UI, moderation UI, geographic discovery, or automated deployment.
 
-## 14. État actuel du projet
+## Collaboration
 
-### Déjà réalisé
+Use feature branches and pull requests when working as a team. Before merging, run the TypeScript checks, build, and tests.
 
-- Initialisation Node.js / Express / TypeScript
-- Configuration PostgreSQL avec Docker
-- Modèles Prisma et migration initiale
-- Authentification par inscription et connexion JWT
-- Protection des routes
-- Contrôle d'accès `USER` / `ADMIN`
-- Gestion globale des erreurs
-- Tests automatisés Health, Auth et RBAC
-- Dockerisation du backend
-
-### Fonctionnalités encore à développer
-
-- Gestion des profils utilisateurs
-- Catalogue personnel de livres
-- Recherche et filtre géographique
-- Demandes et cycle de prêt
-- Notifications et rappels d'échéance
-- Évaluations et réputation
-- Signalements et modération
-- Fonctionnalités RGPD et journal d'audit complet
-
-### Travaux techniques restant à finaliser
-
-- Renforcement de la sécurité et vérification des dépendances
-- Durcissement de l'image Docker
-- Retrait des routes temporaires de test
-- Tests des nouveaux modules
-- Documentation et préparation du déploiement
-- Validation de l'architecture multi-instance prévue dans le SDD
-
-Le backend est actuellement **initialisé et opérationnel pour le développement**, mais les fonctionnalités métier et les configurations nécessaires à une mise en production ne sont pas terminées.
-
----
-
-**Projet BookLoop — ESILV Software Engineering**
+**BookLoop — ESILV Software Engineering**
