@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../config/prisma";
-import type { CreateLoanInput } from "./loans.schema";
+import type { CreateLoanInput, StartLoanInput } from "./loans.schema";
 import {
   runSerializableTransaction,
   TransactionConflictError,
@@ -13,7 +13,9 @@ type LoanErrorCode =
   | "LOAN_NOT_FOUND"
   | "FORBIDDEN"
   | "INVALID_LOAN_STATUS"
-  | "BOOK_CONFLICT";
+  | "BOOK_CONFLICT"
+  | "INVALID_DUE_DATE"
+  | "ALREADY_CONFIRMED";
 
 export class LoanError extends Error {
   constructor(public readonly code: LoanErrorCode) {
@@ -275,7 +277,8 @@ async function changeRequestedStatus(
 
 export async function startLoan(
   loanId: string,
-  userId: string
+  userId: string,
+  data: StartLoanInput
 ) {
   return runSerializableTransaction(async (tx) => {
     const loan = await tx.loan.findUnique({
@@ -294,6 +297,17 @@ export async function startLoan(
       throw new LoanError("INVALID_LOAN_STATUS");
     }
 
+    // Recheck the date inside the transaction.
+    if (
+      data.dueDate <= new Date().toISOString().slice(0, 10)
+    ) {
+      throw new LoanError("INVALID_DUE_DATE");
+    }
+
+    const dueDate = new Date(
+      `${data.dueDate}T23:59:59.999Z`
+    );
+
     const updated = await tx.loan.updateMany({
       where: {
         id: loanId,
@@ -302,6 +316,9 @@ export async function startLoan(
       data: {
         status: "ONGOING",
         startDate: new Date(),
+        dueDate,
+        borrowerConfirmed: false,
+        lenderConfirmed: false,
       },
     });
 
@@ -329,7 +346,10 @@ export async function returnLoan(
       throw new LoanError("LOAN_NOT_FOUND");
     }
 
-    if (loan.lenderId !== userId) {
+    const isBorrower = loan.borrowerId === userId;
+    const isLender = loan.lenderId === userId;
+
+    if (!isBorrower && !isLender) {
       throw new LoanError("FORBIDDEN");
     }
 
@@ -337,31 +357,70 @@ export async function returnLoan(
       throw new LoanError("INVALID_LOAN_STATUS");
     }
 
+    if (
+      (isBorrower && loan.borrowerConfirmed) ||
+      (isLender && loan.lenderConfirmed)
+    ) {
+      throw new LoanError("ALREADY_CONFIRMED");
+    }
+
+    // The current user confirms their own side.
     const updated = await tx.loan.updateMany({
       where: {
         id: loanId,
         status: "ONGOING",
+        ...(isBorrower
+          ? { borrowerConfirmed: false }
+          : { lenderConfirmed: false }),
       },
-      data: {
-        status: "RETURNED",
-        returnDate: new Date(),
-      },
+      data: isBorrower
+        ? { borrowerConfirmed: true }
+        : { lenderConfirmed: true },
     });
 
     if (updated.count !== 1) {
       throw new LoanError("BOOK_CONFLICT");
     }
 
-    const released = await tx.book.updateMany({
-      where: {
-        id: loan.bookId,
-        status: "LOANED",
-      },
-      data: { status: "AVAILABLE" },
+    const current = await tx.loan.findUniqueOrThrow({
+      where: { id: loanId },
     });
 
-    if (released.count !== 1) {
-      throw new LoanError("BOOK_CONFLICT");
+    // Only complete the return after both confirmations.
+    if (
+      current.borrowerConfirmed &&
+      current.lenderConfirmed
+    ) {
+      const completed = await tx.loan.updateMany({
+        where: {
+          id: loanId,
+          status: "ONGOING",
+          borrowerConfirmed: true,
+          lenderConfirmed: true,
+        },
+        data: {
+          status: "RETURNED",
+          returnDate: new Date(),
+        },
+      });
+
+      if (completed.count !== 1) {
+        throw new LoanError("BOOK_CONFLICT");
+      }
+
+      const released = await tx.book.updateMany({
+        where: {
+          id: loan.bookId,
+          status: "LOANED",
+        },
+        data: {
+          status: "AVAILABLE",
+        },
+      });
+
+      if (released.count !== 1) {
+        throw new LoanError("BOOK_CONFLICT");
+      }
     }
 
     return tx.loan.findUniqueOrThrow({

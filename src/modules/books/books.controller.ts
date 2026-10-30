@@ -1,4 +1,5 @@
 import type { Request, Response, NextFunction } from "express";
+import { z } from "zod";
 import {
   createBookSchema,
   updateBookSchema,
@@ -11,6 +12,7 @@ import {
   getMyBooks,
   updateBook,
   deleteBook,
+  getBookFilters,
 } from "./books.service";
 
 function getAuthenticatedUserId(res: Response): string {
@@ -44,18 +46,50 @@ export async function createBookController(
   }
 }
 
+
+const bookSearchSchema = z.object({
+  query: z.string().trim().max(100).optional(),
+  genre: z.string().trim().max(100).optional(),
+  location: z.string().trim().max(100).optional(),
+}).strict();
+
+
 export async function getAllBooksController(
-  _req: Request,
+  req: Request,
   res: Response,
   next: NextFunction
 ) {
+  const parsed = bookSearchSchema.safeParse(req.query);
+
+  if (!parsed.success) {
+    res.status(400).json({
+      error: "VALIDATION_ERROR",
+      details: parsed.error.flatten(),
+    });
+    return;
+  }
+
   try {
-    const books = await getAllBooks();
+    const books = await getAllBooks(parsed.data);
     res.status(200).json({ books });
   } catch (error) {
     next(error);
   }
 }
+
+export async function getBookFiltersController(
+  _req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const filters = await getBookFilters();
+    res.status(200).json({ filters });
+  } catch (error) {
+    next(error);
+  }
+}
+
 
 export async function getBookByIdController(
   req: Request,

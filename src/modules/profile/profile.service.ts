@@ -7,6 +7,7 @@ const profileSelect = {
   email: true,
   phoneNumber: true,
   sharePhoneWithLoans: true,
+  location: true,
 } as const;
 
 export async function getProfile(userId: string) {
@@ -28,6 +29,9 @@ export async function updateProfile(
         : {}),
       ...(data.sharePhoneWithLoans !== undefined
         ? { sharePhoneWithLoans: data.sharePhoneWithLoans }
+        : {}),
+      ...(data.location !== undefined
+        ? { location: data.location }
         : {}),
     },
     select: profileSelect,

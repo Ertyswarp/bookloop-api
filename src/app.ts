@@ -9,6 +9,7 @@ import bookRoutes from "./modules/books/books.routes";
 import loanRoutes from "./modules/loans/loans.routes";
 import { transactionErrorMiddleware } from "./middlewares/transaction-error.middleware";
 import profileRoutes from "./modules/profile/profile.routes";
+import reviewRoutes from "./modules/reviews/reviews.routes";
 
 dotenv.config();
 
@@ -20,6 +21,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/admin", adminTestRoutes);
 app.use("/api/books", bookRoutes);
 app.use("/api/loans", loanRoutes);
+app.use("/api/reviews", reviewRoutes);
 app.use("/api/profile", profileRoutes);
 
 // Vérifier que l'API fonctionne

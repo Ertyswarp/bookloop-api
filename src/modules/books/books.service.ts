@@ -1,4 +1,5 @@
 import { prisma } from "../../config/prisma";
+import { Prisma } from "@prisma/client";
 import type {
   CreateBookInput,
   UpdateBookInput,
@@ -18,20 +19,70 @@ export async function createBook(
   });
 }
 
-export async function getAllBooks() {
-  return prisma.book.findMany({
-    where: {
-      status: "AVAILABLE",
-      owner: {
-        isSuspended: false,
-        deletedAt: null,
-      },
+
+export interface BookSearchFilters {
+  query?: string;
+  genre?: string;
+  location?: string;
+}
+
+export async function getAllBooks(
+  filters: BookSearchFilters = {}
+) {
+  const where: Prisma.BookWhereInput = {
+    status: "AVAILABLE",
+
+    owner: {
+      isSuspended: false,
+      deletedAt: null,
+
+      ...(filters.location
+        ? {
+            location: {
+              equals: filters.location,
+              mode: Prisma.QueryMode.insensitive,
+            },
+          }
+        : {}),
     },
+
+    ...(filters.query
+      ? {
+          OR: [
+            {
+              title: {
+                contains: filters.query,
+                mode: Prisma.QueryMode.insensitive,
+              },
+            },
+            {
+              author: {
+                contains: filters.query,
+                mode: Prisma.QueryMode.insensitive,
+              },
+            },
+          ],
+        }
+      : {}),
+
+    ...(filters.genre
+      ? {
+          genre: {
+            equals: filters.genre,
+            mode: Prisma.QueryMode.insensitive,
+          },
+        }
+      : {}),
+  };
+
+  return prisma.book.findMany({
+    where,
     include: {
       owner: {
         select: {
           id: true,
           name: true,
+          location: true,
         },
       },
     },
@@ -40,6 +91,57 @@ export async function getAllBooks() {
     },
   });
 }
+
+
+
+export async function getBookFilters() {
+  const books = await prisma.book.findMany({
+    where: {
+      status: "AVAILABLE",
+      owner: {
+        isSuspended: false,
+        deletedAt: null,
+      },
+    },
+    select: {
+      genre: true,
+      owner: {
+        select: {
+          location: true,
+        },
+      },
+    },
+  });
+
+  const uniqueValues = (values: (string | null)[]) => {
+    const result = new Map<string, string>();
+
+    for (const raw of values) {
+      const value = raw?.trim();
+
+      if (!value) continue;
+
+      const key = value.toLocaleLowerCase("fr");
+
+      if (!result.has(key)) {
+        result.set(key, value);
+      }
+    }
+
+    return [...result.values()].sort((a, b) =>
+      a.localeCompare(b, "fr")
+    );
+  };
+
+  return {
+    genres: uniqueValues(books.map((book) => book.genre)),
+    cities: uniqueValues(
+      books.map((book) => book.owner.location)
+    ),
+  };
+}
+
+
 
 export async function getBookById(id: string) {
   return prisma.book.findFirst({
@@ -56,6 +158,7 @@ export async function getBookById(id: string) {
         select: {
           id: true,
           name: true,
+          location: true,
         },
       },
     },

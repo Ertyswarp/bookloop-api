@@ -10,6 +10,11 @@ export const updateProfileSchema = z.object({
   ]).optional(),
 
   sharePhoneWithLoans: z.boolean().optional(),
+
+  location: z.union([
+  z.string().trim().min(2).max(100),
+  z.null(),
+]).optional(),
 }).strict().refine(
   (data) => Object.keys(data).length > 0,
   "At least one field is required"

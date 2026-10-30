@@ -190,19 +190,37 @@ describe("Books and Loans integration", () => {
   it("allows Alice to confirm handover", async () => {
     const response = await request(app)
       .patch(`/api/loans/${bobLoanId}/start`)
-      .set("Authorization", `Bearer ${aliceToken}`);
+      .set("Authorization", `Bearer ${aliceToken}`)
+      .send({
+        dueDate: new Date(Date.now() + 14 * 86400000)
+          .toISOString()
+          .slice(0, 10),
+      });
 
     expect(response.status).toBe(200);
     expect(response.body.loan.status).toBe("ONGOING");
   });
 
-  it("allows Alice to confirm return", async () => {
+  it("keeps the loan ongoing after only Alice confirms", async () => {
     const response = await request(app)
       .patch(`/api/loans/${bobLoanId}/return`)
       .set("Authorization", `Bearer ${aliceToken}`);
 
     expect(response.status).toBe(200);
+    expect(response.body.loan.status).toBe("ONGOING");
+    expect(response.body.loan.lenderConfirmed).toBe(true);
+    expect(response.body.loan.borrowerConfirmed).toBe(false);
+  });
+
+  it("completes the return when Bob also confirms", async () => {
+    const response = await request(app)
+      .patch(`/api/loans/${bobLoanId}/return`)
+      .set("Authorization", `Bearer ${bobToken}`);
+
+    expect(response.status).toBe(200);
     expect(response.body.loan.status).toBe("RETURNED");
+    expect(response.body.loan.borrowerConfirmed).toBe(true);
+    expect(response.body.loan.lenderConfirmed).toBe(true);
   });
 
   it("makes the book available again", async () => {

@@ -209,9 +209,14 @@ describe("Profile and Loan Contact Privacy", () => {
   });
 
   it("keeps contact available during an ongoing loan", async () => {
+    const dueDate = new Date(Date.now() + 14 * 86400000)
+      .toISOString()
+      .slice(0, 10);
+
     const started = await request(app)
       .patch(`/api/loans/${loanId}/start`)
-      .set("Authorization", `Bearer ${ownerToken}`);
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({ dueDate });
 
     expect(started.status).toBe(200);
     expect(started.body.loan.status).toBe("ONGOING");
@@ -260,14 +265,29 @@ describe("Profile and Loan Contact Privacy", () => {
     }
   });
 
-  it("hides contact details after the book is returned", async () => {
-    const returned = await request(app)
+
+  it("hides contact details after both users confirm return", async () => {
+    // First confirmation: the lender
+    const lenderReturn = await request(app)
       .patch(`/api/loans/${loanId}/return`)
       .set("Authorization", `Bearer ${ownerToken}`);
 
-    expect(returned.status).toBe(200);
-    expect(returned.body.loan.status).toBe("RETURNED");
+    expect(lenderReturn.status).toBe(200);
+    expect(lenderReturn.body.loan.status).toBe("ONGOING");
+    expect(lenderReturn.body.loan.lenderConfirmed).toBe(true);
+    expect(lenderReturn.body.loan.borrowerConfirmed).toBe(false);
 
+    // Second confirmation: the borrower
+    const borrowerReturn = await request(app)
+      .patch(`/api/loans/${loanId}/return`)
+      .set("Authorization", `Bearer ${borrowerToken}`);
+
+    expect(borrowerReturn.status).toBe(200);
+    expect(borrowerReturn.body.loan.status).toBe("RETURNED");
+    expect(borrowerReturn.body.loan.borrowerConfirmed).toBe(true);
+    expect(borrowerReturn.body.loan.lenderConfirmed).toBe(true);
+
+    // Contact information must no longer be accessible
     const response = await request(app)
       .get(`/api/loans/${loanId}/contact`)
       .set("Authorization", `Bearer ${borrowerToken}`);

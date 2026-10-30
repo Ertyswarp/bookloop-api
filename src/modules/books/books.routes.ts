@@ -8,13 +8,14 @@ import {
   getMyBooksController,
   updateBookController,
   deleteBookController,
+  getBookFiltersController,
 } from "./books.controller";
 
 const router = Router();
 
 // Public routes
 router.get("/", getAllBooksController);
-
+router.get("/filters", getBookFiltersController);
 // Protected routes
 router.get("/mine", authMiddleware, getMyBooksController);
 router.post("/", authMiddleware, createBookController);

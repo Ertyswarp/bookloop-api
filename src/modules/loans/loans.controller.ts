@@ -2,6 +2,7 @@ import type { Request, Response, NextFunction } from "express";
 import {
   createLoanSchema,
   loanIdSchema,
+  startLoanSchema,
 } from "./loans.schema";
 import {
   LoanError,
@@ -30,8 +31,9 @@ function handleLoanError(
   }
 
   const status =
-    error.code === "LOAN_NOT_FOUND" ? 404 :
-    error.code === "FORBIDDEN" ? 403 : 409;
+  error.code === "LOAN_NOT_FOUND" ? 404 :
+  error.code === "FORBIDDEN" ? 403 :
+  error.code === "INVALID_DUE_DATE" ? 400 : 409;
 
   res.status(status).json({ error: error.code });
 }
@@ -131,6 +133,44 @@ export async function getLoanContactController(
 }
 
 
+export async function startLoanController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  const id = req.params.id;
+
+  if (
+    typeof id !== "string" ||
+    !loanIdSchema.safeParse(id).success
+  ) {
+    res.status(400).json({ error: "INVALID_LOAN_ID" });
+    return;
+  }
+
+  const parsed = startLoanSchema.safeParse(req.body);
+
+  if (!parsed.success) {
+    res.status(400).json({
+      error: "VALIDATION_ERROR",
+      details: parsed.error.flatten(),
+    });
+    return;
+  }
+
+  try {
+    const loan = await startLoan(
+      id,
+      userId(res),
+      parsed.data
+    );
+
+    res.status(200).json({ loan });
+  } catch (error) {
+    handleLoanError(error, res, next);
+  }
+}
+
 export const acceptLoanController =
   loanActionController(acceptLoan);
 
@@ -139,9 +179,6 @@ export const rejectLoanController =
 
 export const cancelLoanController =
   loanActionController(cancelLoan);
-
-export const startLoanController =
-  loanActionController(startLoan);
 
 export const returnLoanController =
   loanActionController(returnLoan);
