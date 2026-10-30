@@ -12,6 +12,7 @@ import {
   cancelLoan,
   startLoan,
   returnLoan,
+  getLoanContact,
 } from "./loans.service";
 
 function userId(res: Response): string {
@@ -100,6 +101,35 @@ function loanActionController(action: LoanAction) {
     }
   };
 }
+
+
+export async function getLoanContactController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  const id = req.params.id;
+
+  if (
+    typeof id !== "string" ||
+    !loanIdSchema.safeParse(id).success
+  ) {
+    res.status(400).json({ error: "INVALID_LOAN_ID" });
+    return;
+  }
+
+  try {
+    const contact = await getLoanContact(
+      id,
+      userId(res)
+    );
+
+    res.status(200).json({ contact });
+  } catch (error) {
+    handleLoanError(error, res, next);
+  }
+}
+
 
 export const acceptLoanController =
   loanActionController(acceptLoan);

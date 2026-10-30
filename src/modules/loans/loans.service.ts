@@ -370,3 +370,66 @@ export async function returnLoan(
     });
   });
 }
+
+
+
+export async function getLoanContact(
+  loanId: string,
+  userId: string
+) {
+  const loan = await prisma.loan.findUnique({
+    where: { id: loanId },
+    select: {
+      borrowerId: true,
+      lenderId: true,
+      status: true,
+      borrower: {
+        select: {
+          id: true,
+          name: true,
+          phoneNumber: true,
+          sharePhoneWithLoans: true,
+        },
+      },
+      lender: {
+        select: {
+          id: true,
+          name: true,
+          phoneNumber: true,
+          sharePhoneWithLoans: true,
+        },
+      },
+    },
+  });
+
+  if (!loan) {
+    throw new LoanError("LOAN_NOT_FOUND");
+  }
+
+  if (
+    loan.borrowerId !== userId &&
+    loan.lenderId !== userId
+  ) {
+    throw new LoanError("FORBIDDEN");
+  }
+
+  if (
+    loan.status !== "ACCEPTED" &&
+    loan.status !== "ONGOING"
+  ) {
+    throw new LoanError("INVALID_LOAN_STATUS");
+  }
+
+  const otherUser =
+    userId === loan.borrowerId
+      ? loan.lender
+      : loan.borrower;
+
+  return {
+    name: otherUser.name,
+    phoneNumber:
+      otherUser.sharePhoneWithLoans
+        ? otherUser.phoneNumber
+        : null,
+  };
+}

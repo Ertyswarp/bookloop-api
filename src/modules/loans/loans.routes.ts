@@ -9,6 +9,7 @@ import {
   cancelLoanController,
   startLoanController,
   returnLoanController,
+  getLoanContactController,
 } from "./loans.controller";
 
 const router = Router();
@@ -23,5 +24,5 @@ router.patch("/:id/reject", rejectLoanController);
 router.patch("/:id/cancel", cancelLoanController);
 router.patch("/:id/start", startLoanController);
 router.patch("/:id/return", returnLoanController);
-
+router.get("/:id/contact", getLoanContactController);
 export default router;

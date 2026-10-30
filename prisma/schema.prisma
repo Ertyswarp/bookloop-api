@@ -43,6 +43,8 @@ model User {
   passwordHash String    @map("password_hash")
   role         UserRole  @default(USER)
   location     String?
+  phoneNumber        String? @map("phone_number")
+  sharePhoneWithLoans Boolean @default(false) @map("share_phone_with_loans")
   ratingAvg    Float?    @map("rating_avg")
   isSuspended  Boolean   @default(false) @map("is_suspended")
   createdAt    DateTime  @default(now()) @map("created_at")
