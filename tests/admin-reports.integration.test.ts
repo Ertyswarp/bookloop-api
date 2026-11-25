@@ -174,4 +174,21 @@ describe("Reports, admin moderation and audit log", () => {
     );
   });
 
+  it("exposes a public profile with rating but no contact data", async () => {
+    const response = await request(app).get(`/api/users/${alice.id}`);
+    expect(response.status).toBe(200);
+    expect(response.body.user.name).toBe("ReportAlice");
+    expect(response.body.user).toHaveProperty("ratingAvg");
+    expect(response.body.user).not.toHaveProperty("email");
+    expect(response.body.user.books.map((b: { id: string }) => b.id)).toContain(bookId);
+  });
+
+  it("supports PUT to update a book", async () => {
+    const response = await request(app)
+      .put(`/api/books/${bookId}`)
+      .set("Authorization", `Bearer ${alice.token}`)
+      .send({ condition: "Very good" });
+    expect(response.status).toBe(200);
+    expect(response.body.book.condition).toBe("Very good");
+  });
 });

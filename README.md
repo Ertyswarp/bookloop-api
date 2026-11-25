@@ -5,15 +5,18 @@ REST API for **BookLoop**, a book-sharing application built for the **Software E
 **Repository:** https://github.com/Ertyswarp/bookloop-api  
 **Frontend:** https://github.com/Ertyswarp/bookloop-app
 
-## MVP features
+## Features
 
-- Registration, login, and profile retrieval with JWT authentication.
-- User roles (`USER` and `ADMIN`) and authorization middleware.
-- Book creation, listing, editing, deletion, and visibility management.
-- Public catalog containing available books from active owners.
-- Borrowing requests, acceptance, rejection, cancellation, handover, and return.
-- Validation and ownership checks, with transaction-based handling of competing loan acceptances.
-- Health checks and automated API integration tests.
+- Registration, login, and profile with JWT authentication; roles `USER` and `ADMIN` (RBAC).
+- Personal catalog: add, edit (`PUT`/`PATCH`), hide, and delete books.
+- Search by title, author, genre and city (proximity), showing each owner's reliability rating.
+- Loan lifecycle: request (with message), accept/reject, cancel, handover with due date, two-party return confirmation.
+- Email notifications on every loan status change and automatic reminders before the due date (hourly job).
+- Mutual reviews after return; average reliability rating and public user profile.
+- Reports (user, book, disputed loan) and an admin API: moderate reports, suspend/reactivate accounts, audit log.
+- GDPR: data export and account deletion (soft delete with anonymisation, refused while a loan is active).
+- Audit log of sensitive actions (account creation/deletion/suspension, reports).
+- Transaction-based handling of competing loan acceptances; health checks; integration tests.
 
 ## Technology stack
 
@@ -99,7 +102,7 @@ Do not run the local Express server and the Compose API container on port 3000 a
 
 ## API endpoints
 
-**Authentication:** Private endpoints require `Authorization: Bearer <JWT>`.
+**Authentication:** Private endpoints require `Authorization: Bearer <JWT>`. A ready-to-import Postman collection is in [`postman/BookLoop.postman_collection.json`](postman/BookLoop.postman_collection.json).
 
 | Method | Endpoint | Purpose | Auth |
 |---|---|---|---|
@@ -108,21 +111,47 @@ Do not run the local Express server and the Compose API container on port 3000 a
 | POST | `/api/auth/register` | Register | No |
 | POST | `/api/auth/login` | Obtain JWT | No |
 | GET | `/api/auth/me` | Current user | Yes |
-| GET | `/api/books` | Available books catalog | No |
-| GET | `/api/books/:id` | Available book details | No |
+| GET | `/api/books?query=&genre=&location=` | Search available books | No |
+| GET | `/api/books/filters` | Available genres and cities | No |
+| GET | `/api/books/:id` | Book details | No |
 | GET | `/api/books/mine` | Current user's books | Yes |
 | POST | `/api/books` | Add a book | Yes |
-| PATCH | `/api/books/:id` | Edit an owned book | Yes |
+| PUT / PATCH | `/api/books/:id` | Edit an owned book | Yes |
 | DELETE | `/api/books/:id` | Delete an eligible owned book | Yes |
 | POST | `/api/loans` | Request a loan | Yes |
-| GET | `/api/loans/mine` | Borrowed and lent loans | Yes |
+| GET | `/api/loans/mine` | Loan history (borrowed and lent) | Yes |
 | PATCH | `/api/loans/:id/accept` | Accept a request (owner) | Yes |
 | PATCH | `/api/loans/:id/reject` | Reject a request (owner) | Yes |
 | PATCH | `/api/loans/:id/cancel` | Cancel a request (borrower) | Yes |
-| PATCH | `/api/loans/:id/start` | Confirm handover (owner) | Yes |
-| PATCH | `/api/loans/:id/return` | Confirm return (owner) | Yes |
+| PATCH | `/api/loans/:id/start` | Confirm handover and set due date (owner) | Yes |
+| PATCH | `/api/loans/:id/return` | Confirm return (each party) | Yes |
+| GET | `/api/loans/:id/contact` | Contact of the other party | Yes |
+| POST | `/api/reviews` | Review the other party after return | Yes |
+| GET | `/api/reviews/mine` | Reviews written | Yes |
+| GET | `/api/users/:id` | Public profile and rating | No |
+| GET / PATCH | `/api/profile/me` | Own profile | Yes |
+| GET | `/api/profile/me/export` | GDPR data export | Yes |
+| DELETE | `/api/profile/me` | GDPR account deletion | Yes |
+| POST | `/api/reports` | Report a user, book or loan | Yes |
+| GET | `/api/reports/mine` | Reports filed | Yes |
+| GET | `/api/admin/reports?status=` | List reports | Admin |
+| PATCH | `/api/admin/reports/:id/resolve` | Resolve a report | Admin |
+| GET | `/api/admin/users` | List accounts | Admin |
+| PATCH | `/api/admin/users/:id/suspend` | Suspend / reactivate (`{ "suspended": true }`) | Admin |
+| GET | `/api/admin/audit-logs` | Audit log | Admin |
+| POST | `/api/admin/reminders/run` | Send due-date reminders now | Admin |
 
-A temporary RBAC test route, `/api/admin/test`, may still be present for development; it should not be treated as a production feature.
+### Notifications
+
+`NotificationService` (`src/modules/notifications/`) emails the other party at each loan status change. A background job started by `server.ts` sends one reminder per ongoing loan `REMINDER_DAYS_BEFORE` days before the due date (and alerts the lender when overdue). Without `SENDGRID_API_KEY`/`MAIL_FROM`, emails are written to stdout as structured JSON logs.
+
+### Demo data
+
+```powershell
+npm.cmd run seed
+```
+
+Creates `admin@bookloop.test` (ADMIN), `alice@`, `bob@`, `chloe@bookloop.test` with books. Password: `BookLoop123!`.
 
 ### Example: register and sign in
 
@@ -165,7 +194,7 @@ Loan status transitions and book modifications are checked on the server, not on
 
 ## Database models
 
-The Prisma schema (`prisma/schema.prisma`) defines `User`, `Book`, `Loan`, `Review`, `Report`, and `AuditLog`. Core MVP functionality uses the first three. Models for future features should not be interpreted as completed frontend functionality.
+The Prisma schema (`prisma/schema.prisma`) defines `User`, `Book`, `Loan`, `Review`, `Report`, and `AuditLog`, all used by the API.
 
 Migrations live in `prisma/migrations/` and must be applied to new databases. Prisma Studio can be launched with:
 
@@ -175,18 +204,18 @@ npx.cmd prisma studio
 
 ## Testing
 
-Automated tests run with Vitest and Supertest. The current suite covers:
+Automated tests run with Vitest and Supertest against a real PostgreSQL test database (77 tests):
 
-| Area | Tests |
-|---|---:|
-| Health | 2 |
-| Authentication | 8 |
-| RBAC | 3 |
-| Books and loans integration | 12 |
-| Concurrent loan acceptance | 1 |
-| **Total** | **26** |
-
-The count is based on the latest reported successful run and assumes the concurrency test remains in the suite.
+| File | Area |
+|---|---|
+| `health.test.ts` | Health checks |
+| `auth.test.ts`, `rbac.test.ts` | Authentication, roles |
+| `books-search.integration.test.ts` | Catalog search and filters |
+| `loans.integration.test.ts`, `loans.concurrency.test.ts` | Loan lifecycle, concurrent acceptance |
+| `reviews.integration.test.ts` | Reviews and average rating |
+| `profile-contact.integration.test.ts` | Profile and contact sharing |
+| `admin-reports.integration.test.ts` | Reports, moderation, suspension, audit log, public profile |
+| `notifications-gdpr.integration.test.ts` | Notifications, reminders, GDPR export and deletion |
 
 **Safety:** Tests that create or delete records must use the dedicated `bookloop_test` database, never the development database. Configure `.env.test` locally with a test database URL and a test JWT secret. Do not commit it. Ensure `vitest.config.mts` / `tests/setup.ts` load the expected test environment before running tests.
 
@@ -217,11 +246,14 @@ src/
       books.service.ts
       books.schema.ts
     loans/
-      loans.routes.ts
-      loans.controller.ts
-      loans.service.ts
-      loans.schema.ts
+    reviews/
+    profile/          (profile + GDPR export/delete)
+    users/            (public profile)
+    reports/
+    admin/            (moderation, audit log, reminders)
+    notifications/    (emails + reminder job)
   utils/transaction.ts
+  utils/audit.ts
   app.ts
   server.ts
 prisma/
@@ -247,7 +279,8 @@ tests/
 - Passwords are hashed with bcrypt and protected routes validate JWTs.
 - Ownership and loan transitions are enforced by the API.
 - CORS, rate limiting, dependency review, deployment hardening, monitoring, and comprehensive concurrency testing require further work before production.
-- The MVP does not include messaging, email notifications, reviews UI, moderation UI, geographic discovery, or automated deployment.
+- Proximity search is by city (approximate location, as accepted in the BRD), not by distance.
+- Encryption at rest is expected from the database host (disk encryption); it is not implemented in the application.
 
 ## Collaboration
 

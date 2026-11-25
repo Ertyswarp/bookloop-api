@@ -9,7 +9,7 @@ import {
   sendDueReminders,
 } from "../src/modules/notifications/notification.service";
 
-describe("Notifications and due-date reminders", () => {
+describe("Notifications, due-date reminders and GDPR rights", () => {
   const suffix = randomUUID();
   const password = "BookLoopTest123!";
   const userIds: string[] = [];
@@ -119,6 +119,14 @@ describe("Notifications and due-date reminders", () => {
     expect(loan.reminderSentAt).not.toBeNull();
   });
 
+  it("refuses account deletion while a loan is ongoing", async () => {
+    const response = await request(app)
+      .delete("/api/profile/me")
+      .set("Authorization", `Bearer ${borrower.token}`);
+    expect(response.status).toBe(409);
+    expect(response.body.error).toBe("ACTIVE_LOANS");
+  });
+
   it("notifies both parties once the return is confirmed by both", async () => {
     await request(app)
       .patch(`/api/loans/${loanId}/return`)
@@ -134,4 +142,40 @@ describe("Notifications and due-date reminders", () => {
     expect(mailsTo(borrower.email).some((m) => m.subject.startsWith("Retour confirmé"))).toBe(true);
   });
 
+  it("exports the user's personal data", async () => {
+    const response = await request(app)
+      .get("/api/profile/me/export")
+      .set("Authorization", `Bearer ${borrower.token}`);
+    expect(response.status).toBe(200);
+    expect(response.body.user.email).toBe(borrower.email);
+    expect(response.body.user.borrowedLoans).toHaveLength(1);
+    expect(response.body.user).not.toHaveProperty("passwordHash");
+  });
+
+  it("soft-deletes and anonymises the account", async () => {
+    const response = await request(app)
+      .delete("/api/profile/me")
+      .set("Authorization", `Bearer ${borrower.token}`);
+    expect(response.status).toBe(204);
+
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: borrower.id } });
+    expect(user.deletedAt).not.toBeNull();
+    expect(user.email).not.toBe(borrower.email);
+    expect(user.name).toBe("Utilisateur supprimé");
+
+    const me = await request(app)
+      .get("/api/auth/me")
+      .set("Authorization", `Bearer ${borrower.token}`);
+    expect(me.status).toBe(401);
+
+    const login = await request(app)
+      .post("/api/auth/login")
+      .send({ email: borrower.email, password });
+    expect(login.status).toBe(401);
+
+    const log = await prisma.auditLog.findFirst({
+      where: { action: "ACCOUNT_DELETED", entityId: borrower.id },
+    });
+    expect(log).not.toBeNull();
+  });
 });

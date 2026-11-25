@@ -5,6 +5,7 @@ import { prisma } from "./config/prisma";
 import authRoutes from "./modules/auth/auth.routes";
 import adminRoutes from "./modules/admin/admin.routes";
 import reportRoutes from "./modules/reports/reports.routes";
+import userRoutes from "./modules/users/users.routes";
 import { errorMiddleware } from "./middlewares/error.middleware";
 import bookRoutes from "./modules/books/books.routes";
 import loanRoutes from "./modules/loans/loans.routes";
@@ -25,6 +26,7 @@ app.use("/api/loans", loanRoutes);
 app.use("/api/reviews", reviewRoutes);
 app.use("/api/profile", profileRoutes);
 app.use("/api/reports", reportRoutes);
+app.use("/api/users", userRoutes);
 
 // Vérifier que l'API fonctionne
 app.get("/api/health", (_req, res) => {
