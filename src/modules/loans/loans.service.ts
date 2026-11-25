@@ -36,12 +36,14 @@ const loanInclude = {
     select: {
       id: true,
       name: true,
+      ratingAvg: true,
     },
   },
   lender: {
     select: {
       id: true,
       name: true,
+      ratingAvg: true,
     },
   },
 } satisfies Prisma.LoanInclude;
