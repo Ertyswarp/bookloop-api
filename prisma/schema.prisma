@@ -102,6 +102,7 @@ model Loan {
   returnDate        DateTime?  @map("return_date")
   borrowerConfirmed Boolean    @default(false) @map("borrower_confirmed")
   lenderConfirmed   Boolean    @default(false) @map("lender_confirmed")
+  reminderSentAt    DateTime?  @map("reminder_sent_at")
   status            LoanStatus @default(REQUESTED)
 
   book     Book     @relation(fields: [bookId], references: [id])
@@ -114,6 +115,7 @@ model Loan {
   @@index([borrowerId])
   @@index([lenderId])
   @@index([status])
+  @@index([dueDate])
   @@map("loans")
 }
 

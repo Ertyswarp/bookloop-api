@@ -19,6 +19,7 @@ router.get("/filters", getBookFiltersController);
 // Protected routes
 router.get("/mine", authMiddleware, getMyBooksController);
 router.post("/", authMiddleware, createBookController);
+router.put("/:id", authMiddleware, updateBookController);
 router.patch("/:id", authMiddleware, updateBookController);
 router.delete("/:id", authMiddleware, deleteBookController);
 

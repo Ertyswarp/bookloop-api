@@ -1,6 +1,12 @@
 import type { Request, Response, NextFunction } from "express";
 import { updateProfileSchema } from "./profile.schema";
-import { getProfile, updateProfile } from "./profile.service";
+import {
+  getProfile,
+  updateProfile,
+  exportMyData,
+  deleteMyAccount,
+  ProfileError,
+} from "./profile.service";
 
 export async function getProfileController(
   _req: Request,
@@ -44,6 +50,46 @@ export async function updateProfileController(
 
     res.status(200).json({ profile });
   } catch (error) {
+    next(error);
+  }
+}
+
+export async function exportMyDataController(
+  _req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const data = await exportMyData(res.locals.user.id);
+
+    res
+      .status(200)
+      .setHeader(
+        "Content-Disposition",
+        'attachment; filename="bookloop-export.json"'
+      )
+      .json(data);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function deleteMyAccountController(
+  _req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    await deleteMyAccount(res.locals.user.id);
+    res.status(204).send();
+  } catch (error) {
+    if (error instanceof ProfileError) {
+      res
+        .status(error.code === "ACTIVE_LOANS" ? 409 : 404)
+        .json({ error: error.code });
+      return;
+    }
+
     next(error);
   }
 }

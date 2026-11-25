@@ -15,6 +15,10 @@ import {
   returnLoan,
   getLoanContact,
 } from "./loans.service";
+import {
+  notifyLoanEvent,
+  type LoanEvent,
+} from "../notifications/notification.service";
 
 function userId(res: Response): string {
   return res.locals.user.id as string;
@@ -55,6 +59,7 @@ export async function requestLoanController(
 
   try {
     const loan = await requestLoan(userId(res), parsed.data);
+    await notifyLoanEvent(loan.id, "REQUESTED");
     res.status(201).json({ loan });
   } catch (error) {
     handleLoanError(error, res, next);
@@ -77,9 +82,12 @@ export async function getMyLoansController(
 type LoanAction = (
   id: string,
   authenticatedUserId: string
-) => Promise<unknown>;
+) => Promise<{ id: string; status: string }>;
 
-function loanActionController(action: LoanAction) {
+function loanActionController(
+  action: LoanAction,
+  event: (status: string) => LoanEvent | null
+) {
   return async (
     req: Request,
     res: Response,
@@ -97,6 +105,12 @@ function loanActionController(action: LoanAction) {
 
     try {
       const loan = await action(id, userId(res));
+      const notification = event(loan.status);
+
+      if (notification) {
+        await notifyLoanEvent(loan.id, notification);
+      }
+
       res.status(200).json({ loan });
     } catch (error) {
       handleLoanError(error, res, next);
@@ -165,6 +179,7 @@ export async function startLoanController(
       parsed.data
     );
 
+    await notifyLoanEvent(loan.id, "STARTED");
     res.status(200).json({ loan });
   } catch (error) {
     handleLoanError(error, res, next);
@@ -172,13 +187,16 @@ export async function startLoanController(
 }
 
 export const acceptLoanController =
-  loanActionController(acceptLoan);
+  loanActionController(acceptLoan, () => "ACCEPTED");
 
 export const rejectLoanController =
-  loanActionController(rejectLoan);
+  loanActionController(rejectLoan, () => "REJECTED");
 
 export const cancelLoanController =
-  loanActionController(cancelLoan);
+  loanActionController(cancelLoan, () => "CANCELLED");
 
+// Notifie uniquement quand les deux parties ont confirmé.
 export const returnLoanController =
-  loanActionController(returnLoan);
+  loanActionController(returnLoan, (status) =>
+    status === "RETURNED" ? "RETURNED" : null
+  );
