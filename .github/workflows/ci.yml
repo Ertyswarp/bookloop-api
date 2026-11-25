@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: bookloop
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: bookloop_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U bookloop -d bookloop_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # tests/setup.ts loads .env.test (ignored by git) and refuses to run
+      # if DATABASE_URL is already defined, so the file is created here.
+      - name: Create test environment file
+        run: |
+          cat > .env.test <<'ENVEOF'
+          PORT=3000
+          DATABASE_URL=postgresql://bookloop:ci_password@localhost:5432/bookloop_test?schema=public
+          JWT_SECRET=ci_only_jwt_secret_with_more_than_32_characters
+          JWT_EXPIRES_IN=1h
+          ENVEOF
+
+      - name: Generate Prisma client and apply migrations
+        env:
+          DATABASE_URL: postgresql://bookloop:ci_password@localhost:5432/bookloop_test?schema=public
+        run: |
+          npx prisma generate
+          npx prisma migrate deploy
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+      - name: Test
+        run: npm test
