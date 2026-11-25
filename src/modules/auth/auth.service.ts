@@ -5,6 +5,7 @@ import { prisma } from "../../config/prisma";
 import type { RegisterInput } from "./auth.schema";
 import jwt from "jsonwebtoken";
 import type { LoginInput } from "./auth.schema";
+import { logAudit } from "../../utils/audit";
 
 export async function registerUser(data: RegisterInput) {
   const existingUser = await prisma.user.findUnique({
@@ -37,6 +38,13 @@ export async function registerUser(data: RegisterInput) {
         role: true,
         createdAt: true,
       },
+    });
+
+    await logAudit({
+      actorId: user.id,
+      action: "ACCOUNT_CREATED",
+      entity: "User",
+      entityId: user.id,
     });
 
     return { user };

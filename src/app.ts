@@ -3,7 +3,8 @@ import cors from "cors";
 import dotenv from "dotenv";
 import { prisma } from "./config/prisma";
 import authRoutes from "./modules/auth/auth.routes";
-import adminTestRoutes from "./modules/auth/admin-test.routes";
+import adminRoutes from "./modules/admin/admin.routes";
+import reportRoutes from "./modules/reports/reports.routes";
 import { errorMiddleware } from "./middlewares/error.middleware";
 import bookRoutes from "./modules/books/books.routes";
 import loanRoutes from "./modules/loans/loans.routes";
@@ -18,11 +19,12 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 app.use("/api/auth", authRoutes);
-app.use("/api/admin", adminTestRoutes);
+app.use("/api/admin", adminRoutes);
 app.use("/api/books", bookRoutes);
 app.use("/api/loans", loanRoutes);
 app.use("/api/reviews", reviewRoutes);
 app.use("/api/profile", profileRoutes);
+app.use("/api/reports", reportRoutes);
 
 // Vérifier que l'API fonctionne
 app.get("/api/health", (_req, res) => {
