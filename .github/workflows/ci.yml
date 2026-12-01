@@ -13,17 +13,14 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
 
+    # Base MongoDB jetable pour les tests d'intégration (jamais la base Atlas).
     services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: bookloop
-          POSTGRES_PASSWORD: ci_password
-          POSTGRES_DB: bookloop_test
+      mongo:
+        image: mongo:8
         ports:
-          - 5432:5432
+          - 27017:27017
         options: >-
-          --health-cmd "pg_isready -U bookloop -d bookloop_test"
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok'"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -41,23 +38,15 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # tests/setup.ts loads .env.test (ignored by git) and refuses to run
-      # if DATABASE_URL is already defined, so the file is created here.
+      # tests/integration/setup.ts charge .env.test (ignoré par git) et refuse
+      # toute base dont le nom ne finit pas par « _test ».
       - name: Create test environment file
         run: |
           cat > .env.test <<'ENVEOF'
-          PORT=3000
-          DATABASE_URL=postgresql://bookloop:ci_password@localhost:5432/bookloop_test?schema=public
+          MONGO_URI=mongodb://localhost:27017/bookloop_test
           JWT_SECRET=ci_only_jwt_secret_with_more_than_32_characters
           JWT_EXPIRES_IN=1h
           ENVEOF
-
-      - name: Generate Prisma client and apply migrations
-        env:
-          DATABASE_URL: postgresql://bookloop:ci_password@localhost:5432/bookloop_test?schema=public
-        run: |
-          npx prisma generate
-          npx prisma migrate deploy
 
       - name: Typecheck
         run: npm run typecheck
@@ -65,5 +54,8 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Test
-        run: npm test
+      - name: Unit tests
+        run: npm run test:unit
+
+      - name: Integration tests
+        run: npm run test:integration
