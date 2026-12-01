@@ -16,12 +16,13 @@ REST API for **BookLoop**, a book-sharing application built for the **Software E
 - Reports (user, book, disputed loan) and an admin API: moderate reports, suspend/reactivate accounts, audit log.
 - GDPR: data export and account deletion (soft delete with anonymisation, refused while a loan is active).
 - Audit log of sensitive actions (account creation/deletion/suspension, reports).
-- Transaction-based handling of competing loan acceptances; health checks; integration tests.
+- Atomic, conditional MongoDB updates for competing loan acceptances (HTTP 409 for the loser).
+- MVC structure (Mongoose models, controllers, minimal routes); unit and integration tests.
 
 ## Technology stack
 
 - Node.js 24, Express 5, TypeScript
-- PostgreSQL 17 and Prisma ORM 6.19.3
+- MongoDB (Atlas in production, Docker locally) and Mongoose 9
 - Zod for request validation
 - JWT and bcrypt for authentication
 - Docker / Docker Compose
@@ -31,74 +32,69 @@ REST API for **BookLoop**, a book-sharing application built for the **Software E
 
 Git, Node.js 24 and npm, and Docker Desktop (or Docker Engine with Compose). Commands below use PowerShell on Windows. If PowerShell blocks `npm` or `npx`, run `npm.cmd` and `npx.cmd` instead.
 
-## Quick start: API and database in Docker
+## Setup with MongoDB Atlas (Lab 7)
+
+1. Create a free account on https://www.mongodb.com/atlas, then **Build a cluster** → **Free** → name it (e.g. `bookloop`) → an **EU** region → **Create**.
+2. **Security Quickstart**: create a database user (role *Read and write to any database*) and add your IP address under **Network Access** (or `0.0.0.0/0` for a class demo only).
+3. **Database → Connect → Drivers → Node.js**: copy the URI and replace `<db_password>`.
+4. Create `.env` from the example and paste the URI, with the database name before the `?`:
 
 ```powershell
-git clone https://github.com/Ertyswarp/bookloop-api.git
-cd bookloop-api
 Copy-Item .env.example .env
 ```
 
-Edit `.env` with values appropriate to your local configuration. The following illustrates the relevant variables; use the actual `.env.example` and Compose configuration as the source of truth for database credentials and connections:
-
 ```dotenv
-DB_PASSWORD=choose_a_local_password
-DATABASE_URL="postgresql://bookloop:choose_a_local_password@localhost:5432/bookloop?schema=public"
-PORT=3000
-JWT_SECRET=replace_with_a_random_secret_of_at_least_32_characters
+MONGO_URI=mongodb+srv://<user>:<db_password>@<cluster>.mongodb.net/bookloop?retryWrites=true&w=majority
+JWT_SECRET=<64 hex characters: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))">
 ```
 
-Generate a JWT secret with:
-
-```powershell
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-```
-
-Start the services:
-
-```powershell
-docker compose up -d --build
-docker compose ps
-```
-
-The API is normally available at `http://localhost:3000`. Check:
-
-```powershell
-Invoke-RestMethod http://localhost:3000/api/health
-Invoke-RestMethod http://localhost:3000/api/health/db
-```
-
-**Database setup:** On a fresh installation, apply the versioned Prisma migrations using the method appropriate to the environment. For example, when Prisma runs locally against the published database port:
+5. Start the API. The terminal must show:
 
 ```powershell
 npm.cmd ci
-npx.cmd prisma migrate deploy
-npx.cmd prisma generate
-```
-
-For a Compose-managed API, confirm its startup/migration procedure in `docker-compose.yml` before assuming migrations run automatically. The database hostname is normally `db` inside Compose and `localhost` when accessing the published port from Windows; these require environment-specific connection URLs.
-
-To stop containers without removing their persistent data:
-
-```powershell
-docker compose down
-```
-
-Do not use `docker compose down -v` unless deleting the database volume is intentional.
-
-## Local development
-
-To run Express outside Docker while retaining PostgreSQL in Docker:
-
-```powershell
-docker compose up -d db
-npm.cmd ci
-npx.cmd prisma migrate deploy
-npx.cmd prisma generate
+npm.cmd run seed
 npm.cmd run dev
 ```
 
-Do not run the local Express server and the Compose API container on port 3000 at the same time. If needed, stop the API container with `docker compose stop api`.
+```text
+Connected to MongoDB: bookloop
+API running at http://localhost:3000
+```
+
+### Inspect the database with mongosh
+
+Install the shell from https://www.mongodb.com/try/download/shell, then:
+
+```powershell
+mongosh "<your full connection URI>"
+```
+
+```javascript
+show dbs
+use bookloop
+show collections            // users, books, loans, reviews, reports, audit_logs
+db.books.find().pretty()
+db.books.countDocuments()
+db.loans.getIndexes()       // includes the partial unique index on active loans
+```
+
+## Local development without Atlas
+
+A MongoDB container replaces Atlas on your machine:
+
+```powershell
+docker compose up -d mongo
+npm.cmd ci
+npm.cmd run seed
+npm.cmd run dev
+```
+
+With `MONGO_URI=mongodb://localhost:27017/bookloop` in `.env`. To run the API in Docker too: `docker compose up -d --build` (it uses `MONGO_URI` from `.env` when set, otherwise the `mongo` container).
+
+```powershell
+Invoke-RestMethod http://localhost:3000/api
+Invoke-RestMethod http://localhost:3000/api/health/db
+```
 
 ## API endpoints
 
@@ -106,6 +102,7 @@ Do not run the local Express server and the Compose API container on port 3000 a
 
 | Method | Endpoint | Purpose | Auth |
 |---|---|---|---|
+| GET | `/api` | Welcome message (used by the frontend) | No |
 | GET | `/api/health` | API health | No |
 | GET | `/api/health/db` | Database health | No |
 | POST | `/api/auth/register` | Register | No |
@@ -143,7 +140,7 @@ Do not run the local Express server and the Compose API container on port 3000 a
 
 ### Notifications
 
-`NotificationService` (`src/modules/notifications/`) emails the other party at each loan status change. A background job started by `server.ts` sends one reminder per ongoing loan `REMINDER_DAYS_BEFORE` days before the due date (and alerts the lender when overdue). Without `SENDGRID_API_KEY`/`MAIL_FROM`, emails are written to stdout as structured JSON logs.
+`NotificationService` (`src/services/notification.service.ts`) emails the other party at each loan status change. A background job started by `server.ts` sends one reminder per ongoing loan `REMINDER_DAYS_BEFORE` days before the due date (and alerts the lender when overdue). Without `SENDGRID_API_KEY`/`MAIL_FROM`, emails are written to stdout as structured JSON logs.
 
 ### Demo data
 
@@ -190,92 +187,89 @@ REQUESTED -> CANCELLED
 
 When the owner accepts a request, the book is reserved as `LOANED` and other pending requests for that book are rejected. The owner confirms handover and return in this MVP. On return, the book becomes `AVAILABLE` again.
 
-Loan status transitions and book modifications are checked on the server, not only in the React interface. The implementation uses serializable Prisma transactions and retry handling for serialization conflicts. This is not a substitute for broader load and security testing.
+Loan status transitions and book modifications are checked on the server, not only in the React interface. Each transition is a conditional, atomic MongoDB update (for example: set the book to `LOANED` only if it is still `AVAILABLE`), so two concurrent acceptances cannot both succeed; the second receives HTTP 409. A partial unique index (`bookId` + `borrowerId` where `isActive: true`) prevents duplicate active requests.
 
-## Database models
+## Mongoose models
 
-The Prisma schema (`prisma/schema.prisma`) defines `User`, `Book`, `Loan`, `Review`, `Report`, and `AuditLog`, all used by the API.
+| Collection | Model | Main fields |
+|---|---|---|
+| `users` | `User` | name, email (unique), passwordHash (never returned), role, location, phoneNumber, ratingAvg, isSuspended, deletedAt |
+| `books` | `Book` | ownerId → User, title, author, genre, condition, photoUrl, status |
+| `loans` | `Loan` | bookId, borrowerId, lenderId, message, requestDate, startDate, dueDate, returnDate, status, borrowerConfirmed, lenderConfirmed, reminderSentAt, isActive |
+| `reviews` | `Review` | loanId, authorId, targetId, rating (1–5), comment |
+| `reports` | `Report` | reporterId, targetUserId, targetBookId, loanId, reason, status, resolvedAt |
+| `audit_logs` | `AuditLog` | actorId, action, entity, entityId, createdAt |
 
-Migrations live in `prisma/migrations/` and must be applied to new databases. Prisma Studio can be launched with:
+JSON responses expose `id` (not `_id`) and the related documents (`owner`, `book`, `borrower`, `lender`) through populated virtuals, so the API contract did not change when moving from PostgreSQL.
 
-```powershell
-npx.cmd prisma studio
-```
+**Mongoose middleware**
+
+| Model | Hook | Role |
+|---|---|---|
+| `User` | `pre("validate")` | hashes the `password` virtual with bcrypt; the plain password is never stored |
+| `Book` | `pre("validate")` | stores an empty genre or photo URL as `null` |
+| `Loan` | `pre("validate")`, `pre(["updateOne","updateMany","findOneAndUpdate"])` | keeps `isActive` in sync with `status` |
+| `Review` | `post("save")` | recomputes the reviewed user's `ratingAvg` |
+| `Report` | `pre("validate")` | requires a target user, book or loan |
+
+**Query helpers**: `User.find().active().inCity("Paris")`, `Book.find().available().matching("dune").ofGenre("Roman").ownedBy(ids)`, `Loan.find().involving(userId).active()`, `Report.find().withStatus("OPEN")`.
 
 ## Testing
 
-Automated tests run with Vitest and Supertest against a real PostgreSQL test database (77 tests):
+Vitest runs two projects:
 
-| File | Area |
-|---|---|
-| `health.test.ts` | Health checks |
-| `auth.test.ts`, `rbac.test.ts` | Authentication, roles |
-| `books-search.integration.test.ts` | Catalog search and filters |
-| `loans.integration.test.ts`, `loans.concurrency.test.ts` | Loan lifecycle, concurrent acceptance |
-| `reviews.integration.test.ts` | Reviews and average rating |
-| `profile-contact.integration.test.ts` | Profile and contact sharing |
-| `admin-reports.integration.test.ts` | Reports, moderation, suspension, audit log, public profile |
-| `notifications-gdpr.integration.test.ts` | Notifications, reminders, GDPR export and deletion |
-
-**Safety:** Tests that create or delete records must use the dedicated `bookloop_test` database, never the development database. Configure `.env.test` locally with a test database URL and a test JWT secret. Do not commit it. Ensure `vitest.config.mts` / `tests/setup.ts` load the expected test environment before running tests.
+| Project | Folder | What it tests | Needs MongoDB |
+|---|---|---|---|
+| `unit` | `tests/unit/` | pure functions (loan rules, text helpers), Zod validators, Mongoose models (validation, middleware, query helpers) | No |
+| `integration` | `tests/integration/` | HTTP requests through Express → controllers → Mongoose → MongoDB (Supertest) | Yes (`bookloop_test`) |
 
 ```powershell
-npm.cmd run typecheck
-npm.cmd run build
-npm.cmd test
-npm.cmd test -- tests/loans.concurrency.test.ts
+npm.cmd run test:unit          # 48 tests, ~2 s, no database
+npm.cmd run test:integration   # 83 tests against MongoDB
+npm.cmd test                   # both
 ```
 
-The concurrency test sends two loan acceptances in parallel and checks the resulting HTTP responses and persisted database states. Passing it does not guarantee the absence of every possible race condition.
+**Safety:** integration tests empty the collections before each file. `tests/integration/setup.ts` loads `.env.test` only and refuses any database whose name does not end with `_test`. Create `.env.test` (never committed):
 
-## Project architecture
+```dotenv
+MONGO_URI=mongodb://localhost:27017/bookloop_test
+JWT_SECRET=<a test secret of at least 32 characters>
+```
+
+The CI pipeline (GitHub Actions) starts a disposable `mongo:8` service and runs typecheck, build, unit tests, then integration tests.
+
+## Project architecture (MVC)
 
 ```text
 src/
-  config/prisma.ts
-  middlewares/
-    auth.middleware.ts
-    role.middleware.ts
-    error.middleware.ts
-    transaction-error.middleware.ts
-  modules/
-    auth/
-    books/
-      books.routes.ts
-      books.controller.ts
-      books.service.ts
-      books.schema.ts
-    loans/
-    reviews/
-    profile/          (profile + GDPR export/delete)
-    users/            (public profile)
-    reports/
-    admin/            (moderation, audit log, reminders)
-    notifications/    (emails + reminder job)
-  utils/transaction.ts
-  utils/audit.ts
-  app.ts
-  server.ts
-prisma/
-  schema.prisma
-  migrations/
+  app.ts                 Express app (no DB connection: tests reuse it)
+  server.ts              connects to MongoDB, starts the server and the reminder job
+  db/
+    mongo.ts             connectToDb() → "Connected to MongoDB: <db>"
+    seed.ts              demo data (npm run seed)
+  models/                Model: Mongoose schemas, middleware, query helpers
+    user.model.ts  book.model.ts  loan.model.ts
+    review.model.ts  report.model.ts  auditLog.model.ts
+  controllers/           Controller: validation, business rules, HTTP response
+    auth  book  loan  review  profile  user  report  admin  health
+  routes/                Routes: endpoint → middleware → controller, nothing else
+  middlewares/           JWT auth, RBAC, error translation
+  services/              cross-cutting: notifications (emails, reminders), audit log
+  validators/            Zod schemas for request bodies and queries
+  utils/                 pure helpers (loan rules, ids, text, errors)
 tests/
-  health.test.ts
-  auth.test.ts
-  rbac.test.ts
-  loans.integration.test.ts
-  loans.concurrency.test.ts
+  unit/
+  integration/
 ```
 
-- **Routes** map HTTP paths to handlers and middleware.
-- **Controllers** validate input and determine HTTP responses.
-- **Services** implement business rules and Prisma operations.
-- **Schemas** validate incoming data with Zod.
-- **Middleware** handles authentication, authorization, and errors.
+- **Models** define the data and all database rules (indexes, hooks, helpers).
+- **Controllers** validate input, apply business rules and throw `HttpError`s; Express 5 forwards async errors to `error.middleware.ts`.
+- **Routes** only map endpoints to middleware and controllers.
 
 ## Security and limitations
 
-- Never commit `.env`, `.env.test`, JWTs, passwords, or production secrets.
+- Never commit `.env`, `.env.test`, the Atlas URI, JWTs, passwords, or production secrets.
+- On Atlas, restrict **Network Access** to known IP addresses outside of class demos.
 - Passwords are hashed with bcrypt and protected routes validate JWTs.
 - Ownership and loan transitions are enforced by the API.
 - CORS, rate limiting, dependency review, deployment hardening, monitoring, and comprehensive concurrency testing require further work before production.
