@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 
-import app from "../src/app";
-import { prisma } from "../src/config/prisma";
+import app from "../../src/app";
+import { AuditLog, User } from "../../src/models";
 
 describe("Reports, admin moderation and audit log", () => {
   const suffix = randomUUID();
@@ -41,10 +41,7 @@ describe("Reports, admin moderation and audit log", () => {
     alice = await createUser("ReportAlice");
     bob = await createUser("ReportBob");
 
-    await prisma.user.update({
-      where: { id: admin.id },
-      data: { role: "ADMIN" },
-    });
+    await User.updateOne({ _id: admin.id }, { role: "ADMIN" });
 
     const book = await request(app)
       .post("/api/books")
@@ -55,23 +52,8 @@ describe("Reports, admin moderation and audit log", () => {
     bookIds.push(bookId);
   });
 
-  afterAll(async () => {
-    try {
-      await prisma.report.deleteMany({ where: { reporterId: { in: userIds } } });
-      await prisma.auditLog.deleteMany({
-        where: { OR: [{ actorId: { in: userIds } }, { entityId: { in: userIds } }] },
-      });
-      await prisma.book.deleteMany({ where: { id: { in: bookIds } } });
-      await prisma.user.deleteMany({ where: { id: { in: userIds } } });
-    } finally {
-      await prisma.$disconnect();
-    }
-  });
-
   it("logs account creation in the audit log", async () => {
-    const log = await prisma.auditLog.findFirst({
-      where: { action: "ACCOUNT_CREATED", entityId: alice.id },
-    });
+    const log = await AuditLog.findOne({ action: "ACCOUNT_CREATED", entityId: alice.id });
     expect(log).not.toBeNull();
   });
 

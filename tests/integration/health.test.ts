@@ -1,7 +1,7 @@
 
 import { describe, it, expect } from "vitest";
 import request from "supertest";
-import app from "../src/app";
+import app from "../../src/app";
 
 describe("Health API", () => {
   it("GET /api/health should return 200", async () => {

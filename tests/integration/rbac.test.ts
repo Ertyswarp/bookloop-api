@@ -4,12 +4,11 @@ import {
   it,
   expect,
   beforeAll,
-  afterAll,
-} from "vitest";
+  } from "vitest";
 import request from "supertest";
 import { randomUUID } from "node:crypto";
-import app from "../src/app";
-import { prisma } from "../src/config/prisma";
+import app from "../../src/app";
+import { User } from "../../src/models";
 
 describe("RBAC API", () => {
   const email = `rbac-${randomUUID()}@example.com`;
@@ -19,16 +18,6 @@ describe("RBAC API", () => {
   let userId = "";
 
   beforeAll(async () => {
-    const databaseUrl = process.env.DATABASE_URL;
-
-    if (
-      process.env.NODE_ENV !== "test" ||
-      !databaseUrl ||
-      new URL(databaseUrl).pathname !== "/bookloop_test"
-    ) {
-      throw new Error("Unsafe test database configuration");
-    }
-
     // Create a standard user
     const registerResponse = await request(app)
       .post("/api/auth/register")
@@ -56,16 +45,6 @@ describe("RBAC API", () => {
     token = loginResponse.body.token;
   });
 
-  afterAll(async () => {
-    if (userId) {
-      await prisma.user.delete({
-        where: { id: userId },
-      });
-    }
-
-    await prisma.$disconnect();
-  });
-
   it("should reject access without a token", async () => {
     const response = await request(app)
       .get("/api/admin/test");
@@ -85,10 +64,7 @@ describe("RBAC API", () => {
 
   it("should allow an ADMIN", async () => {
     // Promote the test account locally
-    await prisma.user.update({
-      where: { id: userId },
-      data: { role: "ADMIN" },
-    });
+    await User.updateOne({ _id: userId }, { role: "ADMIN" });
 
     const response = await request(app)
       .get("/api/admin/test")

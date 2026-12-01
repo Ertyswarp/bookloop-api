@@ -1,15 +1,13 @@
 import { randomUUID } from "node:crypto";
 import {
   beforeAll,
-  afterAll,
   describe,
   expect,
   it,
 } from "vitest";
 import request from "supertest";
 
-import app from "../src/app";
-import { prisma } from "../src/config/prisma";
+import app from "../../src/app";
 
 describe("Profile and Loan Contact Privacy", () => {
   const suffix = randomUUID();
@@ -49,22 +47,6 @@ describe("Profile and Loan Contact Privacy", () => {
   }
 
   beforeAll(async () => {
-    const databaseUrl = process.env.DATABASE_URL;
-
-    if (!databaseUrl) {
-      throw new Error("DATABASE_URL is missing");
-    }
-
-    const dbName = new URL(databaseUrl)
-      .pathname.split("/")
-      .pop();
-
-    if (dbName !== "bookloop_test") {
-      throw new Error(
-        "Tests must use bookloop_test, not the development database"
-      );
-    }
-
     ownerToken = await createUser("ContactOwner");
     borrowerToken = await createUser("ContactBorrower");
     outsiderToken = await createUser("ContactOutsider");
@@ -90,26 +72,6 @@ describe("Profile and Loan Contact Privacy", () => {
 
     expect(loanResponse.status).toBe(201);
     loanId = loanResponse.body.loan.id;
-  });
-
-  afterAll(async () => {
-    if (bookIds.length > 0) {
-      await prisma.loan.deleteMany({
-        where: { bookId: { in: bookIds } },
-      });
-
-      await prisma.book.deleteMany({
-        where: { id: { in: bookIds } },
-      });
-    }
-
-    if (userIds.length > 0) {
-      await prisma.user.deleteMany({
-        where: { id: { in: userIds } },
-      });
-    }
-
-    await prisma.$disconnect();
   });
 
   it("rejects profile access without authentication", async () => {
@@ -264,7 +226,6 @@ describe("Profile and Loan Contact Privacy", () => {
       expect(body).not.toContain("phoneNumber");
     }
   });
-
 
   it("hides contact details after both users confirm return", async () => {
     // First confirmation: the lender

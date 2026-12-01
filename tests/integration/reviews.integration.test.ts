@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import {
-  beforeAll, afterAll, describe, expect, it,
+  beforeAll, describe, expect, it,
 } from "vitest";
 import request from "supertest";
 
-import app from "../src/app";
-import { prisma } from "../src/config/prisma";
+import app from "../../src/app";
+import { Review, User } from "../../src/models";
 
 describe("Reviews & Ratings integration", () => {
   const suffix = randomUUID();
@@ -44,15 +44,6 @@ describe("Reviews & Ratings integration", () => {
   }
 
   beforeAll(async () => {
-    const url = process.env.DATABASE_URL;
-
-    if (
-      !url ||
-      new URL(url).pathname.split("/").pop() !== "bookloop_test"
-    ) {
-      throw new Error("Tests require the bookloop_test database");
-    }
-
     const alice = await createUser("ReviewAlice");
     const bob = await createUser("ReviewBob");
     const charlie = await createUser("ReviewCharlie");
@@ -82,30 +73,6 @@ describe("Reviews & Ratings integration", () => {
 
     expect(loan.status).toBe(201);
     loanId = loan.body.loan.id;
-  });
-
-  afterAll(async () => {
-    try {
-      if (bookIds.length) {
-        await prisma.review.deleteMany({
-          where: { loan: { bookId: { in: bookIds } } },
-        });
-        await prisma.loan.deleteMany({
-          where: { bookId: { in: bookIds } },
-        });
-        await prisma.book.deleteMany({
-          where: { id: { in: bookIds } },
-        });
-      }
-
-      if (userIds.length) {
-        await prisma.user.deleteMany({
-          where: { id: { in: userIds } },
-        });
-      }
-    } finally {
-      await prisma.$disconnect();
-    }
   });
 
   it("rejects reviews without authentication", async () => {
@@ -195,10 +162,7 @@ describe("Reviews & Ratings integration", () => {
     expect(response.body.review.rating).toBe(5);
     expect(response.body.review.target.id).toBe(aliceId);
 
-    const alice = await prisma.user.findUniqueOrThrow({
-      where: { id: aliceId },
-      select: { ratingAvg: true },
-    });
+    const alice = await User.findById(aliceId).orFail();
 
     expect(alice.ratingAvg).toBe(5);
   });
@@ -221,9 +185,7 @@ describe("Reviews & Ratings integration", () => {
 
     expect(response.status).toBe(201);
 
-    const bobReviews = await prisma.review.findMany({
-      where: { targetId: response.body.review.target.id },
-    });
+    const bobReviews = await Review.find({ targetId: response.body.review.target.id });
 
     expect(bobReviews).toHaveLength(1);
     expect(bobReviews[0].rating).toBe(4);

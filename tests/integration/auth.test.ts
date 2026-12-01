@@ -1,30 +1,11 @@
-
-import { beforeAll, afterAll, describe, it, expect } from "vitest";
+import { describe, it, expect } from "vitest";
 import request from "supertest";
-import app from "../src/app";
-import { prisma } from "../src/config/prisma";
+import app from "../../src/app";
 
 describe("Authentication API", () => {
   const email = `auth-test-${crypto.randomUUID()}@example.com`;
   const password = "TestPassword123!";
   let token: string;
-
-  beforeAll(() => {
-    if (
-      process.env.NODE_ENV !== "test" ||
-      new URL(process.env.DATABASE_URL ?? "").pathname !== "/bookloop_test"
-    ) {
-      throw new Error("Unsafe test database configuration");
-    }
-  });
-
-  afterAll(async () => {
-    await prisma.user.deleteMany({
-      where: { email },
-    });
-
-    await prisma.$disconnect();
-  });
 
   it("should register a new user", async () => {
     const response = await request(app)

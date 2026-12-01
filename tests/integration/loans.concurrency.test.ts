@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 
-import app from "../src/app";
-import { prisma } from "../src/config/prisma";
+import app from "../../src/app";
+import { Book, Loan } from "../../src/models";
 
 describe("Loan concurrency", () => {
   const suffix = randomUUID();
@@ -36,37 +36,9 @@ describe("Loan concurrency", () => {
   }
 
   beforeAll(async () => {
-    const dbName = new URL(
-      process.env.DATABASE_URL ?? ""
-    ).pathname.split("/").pop();
-
-    if (dbName !== "bookloop_test") {
-      throw new Error("Use bookloop_test only");
-    }
-
     ownerToken = await createUser("Owner");
     borrower1Token = await createUser("BorrowerOne");
     borrower2Token = await createUser("BorrowerTwo");
-  });
-
-  afterAll(async () => {
-    if (bookIds.length) {
-      await prisma.loan.deleteMany({
-        where: { bookId: { in: bookIds } },
-      });
-
-      await prisma.book.deleteMany({
-        where: { id: { in: bookIds } },
-      });
-    }
-
-    if (userIds.length) {
-      await prisma.user.deleteMany({
-        where: { id: { in: userIds } },
-      });
-    }
-
-    await prisma.$disconnect();
   });
 
   it("accepts at most one concurrent loan request", async () => {
@@ -115,9 +87,7 @@ describe("Loan concurrency", () => {
 
     expect(statuses).toEqual([200, 409]);
 
-    const loans = await prisma.loan.findMany({
-      where: { bookId },
-    });
+    const loans = await Loan.find({ bookId });
 
     const accepted = loans.filter(
       (loan) => loan.status === "ACCEPTED"
@@ -131,9 +101,7 @@ describe("Loan concurrency", () => {
 
     expect(rejected).toHaveLength(1);
 
-    const book = await prisma.book.findUniqueOrThrow({
-      where: { id: bookId },
-    });
+    const book = await Book.findById(bookId).orFail();
 
     expect(book.status).toBe("LOANED");
   });

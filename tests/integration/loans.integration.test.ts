@@ -1,9 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { beforeAll, afterAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 
-import app from "../src/app";
-import { prisma } from "../src/config/prisma";
+import app from "../../src/app";
 
 describe("Books and Loans integration", () => {
   const users: string[] = [];
@@ -46,20 +45,6 @@ describe("Books and Loans integration", () => {
   }
 
   beforeAll(async () => {
-    const databaseUrl = process.env.DATABASE_URL;
-
-    if (
-      !databaseUrl ||
-      !new URL(databaseUrl).pathname
-        .split("/")
-        .pop()
-        ?.includes("bookloop_test")
-    ) {
-      throw new Error(
-        "Integration tests require the bookloop_test database"
-      );
-    }
-
     const alice = await createTestUser("Alice");
     const bob = await createTestUser("Bob");
     const charlie = await createTestUser("Charlie");
@@ -68,26 +53,6 @@ describe("Books and Loans integration", () => {
     aliceToken = alice.token;
     bobToken = bob.token;
     charlieToken = charlie.token;
-  });
-
-  afterAll(async () => {
-    if (books.length > 0) {
-      await prisma.loan.deleteMany({
-        where: { bookId: { in: books } },
-      });
-
-      await prisma.book.deleteMany({
-        where: { id: { in: books } },
-      });
-    }
-
-    if (users.length > 0) {
-      await prisma.user.deleteMany({
-        where: { id: { in: users } },
-      });
-    }
-
-    await prisma.$disconnect();
   });
 
   it("creates a book owned by Alice", async () => {

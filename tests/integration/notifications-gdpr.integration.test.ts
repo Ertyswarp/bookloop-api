@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 
-import app from "../src/app";
-import { prisma } from "../src/config/prisma";
+import app from "../../src/app";
+import { AuditLog, Loan, User } from "../../src/models";
 import {
   outbox,
   sendDueReminders,
-} from "../src/modules/notifications/notification.service";
+} from "../../src/services/notification.service";
 
 describe("Notifications, due-date reminders and GDPR rights", () => {
   const suffix = randomUUID();
@@ -53,18 +53,6 @@ describe("Notifications, due-date reminders and GDPR rights", () => {
       .send({ title: "Notification Book", author: "Author", condition: "Good" });
     bookId = book.body.book.id;
     bookIds.push(bookId);
-  });
-
-  afterAll(async () => {
-    try {
-      await prisma.review.deleteMany({ where: { loan: { bookId: { in: bookIds } } } });
-      await prisma.loan.deleteMany({ where: { bookId: { in: bookIds } } });
-      await prisma.book.deleteMany({ where: { id: { in: bookIds } } });
-      await prisma.auditLog.deleteMany({ where: { entityId: { in: userIds } } });
-      await prisma.user.deleteMany({ where: { id: { in: userIds } } });
-    } finally {
-      await prisma.$disconnect();
-    }
   });
 
   it("emails the lender when a loan is requested", async () => {
@@ -115,7 +103,7 @@ describe("Notifications, due-date reminders and GDPR rights", () => {
       .filter((m) => m.subject.startsWith("Rappel"));
     expect(reminders).toHaveLength(1);
 
-    const loan = await prisma.loan.findUniqueOrThrow({ where: { id: loanId } });
+    const loan = await Loan.findById(loanId).orFail();
     expect(loan.reminderSentAt).not.toBeNull();
   });
 
@@ -158,7 +146,7 @@ describe("Notifications, due-date reminders and GDPR rights", () => {
       .set("Authorization", `Bearer ${borrower.token}`);
     expect(response.status).toBe(204);
 
-    const user = await prisma.user.findUniqueOrThrow({ where: { id: borrower.id } });
+    const user = await User.findById(borrower.id).orFail();
     expect(user.deletedAt).not.toBeNull();
     expect(user.email).not.toBe(borrower.email);
     expect(user.name).toBe("Utilisateur supprimé");
@@ -173,9 +161,7 @@ describe("Notifications, due-date reminders and GDPR rights", () => {
       .send({ email: borrower.email, password });
     expect(login.status).toBe(401);
 
-    const log = await prisma.auditLog.findFirst({
-      where: { action: "ACCOUNT_DELETED", entityId: borrower.id },
-    });
+    const log = await AuditLog.findOne({ action: "ACCOUNT_DELETED", entityId: borrower.id });
     expect(log).not.toBeNull();
   });
 });

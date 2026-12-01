@@ -1,15 +1,13 @@
 import { randomUUID } from "node:crypto";
 import {
   beforeAll,
-  afterAll,
   describe,
   expect,
   it,
 } from "vitest";
 import request from "supertest";
 
-import app from "../src/app";
-import { prisma } from "../src/config/prisma";
+import app from "../../src/app";
 
 describe("Book Catalog Search API", () => {
   const suffix = randomUUID().slice(0, 8);
@@ -86,18 +84,6 @@ describe("Book Catalog Search API", () => {
   }
 
   beforeAll(async () => {
-    const databaseUrl = process.env.DATABASE_URL;
-
-    if (
-      !databaseUrl ||
-      new URL(databaseUrl).pathname.split("/").pop()
-        !== "bookloop_test"
-    ) {
-      throw new Error(
-        "Search tests must use bookloop_test"
-      );
-    }
-
     aliceToken = await createUser("SearchAlice");
     bobToken = await createUser("SearchBob");
 
@@ -137,24 +123,6 @@ describe("Book Catalog Search API", () => {
       .send({ status: "HIDDEN" });
 
     expect(hidden.status).toBe(200);
-  });
-
-  afterAll(async () => {
-    if (bookIds.length > 0) {
-      await prisma.loan.deleteMany({
-        where: { bookId: { in: bookIds } },
-      });
-
-      await prisma.book.deleteMany({
-        where: { id: { in: bookIds } },
-      });
-    }
-
-    if (userIds.length > 0) {
-      await prisma.user.deleteMany({
-        where: { id: { in: userIds } },
-      });
-    }
   });
 
   it("lists available books without filters", async () => {
