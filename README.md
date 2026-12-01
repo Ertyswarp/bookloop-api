@@ -1,4 +1,4 @@
-# BookLoop API
+# BookLoop API 
 
 REST API for **BookLoop**, a book-sharing application built for the **Software Engineering course at ESILV**. Users can register, list books, discover available books, request loans, and manage lending and returns.
 
