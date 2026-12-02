@@ -1,13 +1,23 @@
-
+import "dotenv/config";
 import app from "./app";
-import { startReminderScheduler } from "./modules/notifications/notification.service";
+import { connectToDb } from "./db/mongo";
+import { startReminderScheduler } from "./services/notification.service";
 
-const PORT = Number(process.env.PORT) || 3000;
+const port = Number(process.env.PORT) || 3000;
 
-app.listen(PORT, () => {
-  console.log(`BookLoop API running on http://localhost:${PORT}`);
+async function start() {
+  await connectToDb();
 
-  if (process.env.REMINDERS_ENABLED !== "false") {
-    startReminderScheduler();
-  }
+  app.listen(port, () => {
+    console.log(`API running at http://localhost:${port}`);
+
+    if (process.env.REMINDERS_ENABLED !== "false") {
+      startReminderScheduler();
+    }
+  });
+}
+
+start().catch((error) => {
+  console.error("Failed to start the API:", error);
+  process.exit(1);
 });

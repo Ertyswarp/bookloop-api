@@ -1,48 +1,37 @@
-
+# Développement local. En production, MONGO_URI pointe vers MongoDB Atlas
+# et seul le service `api` est nécessaire.
 services:
-  db:
-    image: postgres:17
-    container_name: bookloop-db
+  mongo:
+    image: mongo:8
+    container_name: bookloop-mongo
     restart: unless-stopped
-
-    environment:
-      POSTGRES_USER: bookloop
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
-      POSTGRES_DB: bookloop
-
     ports:
-      - "127.0.0.1:5432:5432"
-
+      - "127.0.0.1:27017:27017"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
-
+      - mongo_data:/data/db
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U bookloop -d bookloop"]
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   api:
     build:
       context: .
       dockerfile: Dockerfile
-
     container_name: bookloop-api
     restart: unless-stopped
-
     environment:
       NODE_ENV: production
       PORT: 3000
-      DATABASE_URL: postgresql://bookloop:${DB_PASSWORD:?DB_PASSWORD is required}@db:5432/bookloop?schema=public
+      # Atlas : définir MONGO_URI dans .env ; sinon, la base du conteneur `mongo`.
+      MONGO_URI: ${MONGO_URI:-mongodb://mongo:27017/bookloop}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
-      JWT_EXPIRES_IN: 1h
-
     ports:
       - "127.0.0.1:3000:3000"
-
     depends_on:
-      db:
+      mongo:
         condition: service_healthy
 
 volumes:
-  postgres_data:
+  mongo_data:
