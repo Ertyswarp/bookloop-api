@@ -7,7 +7,7 @@ REST API for **BookLoop**, a book-sharing application built for the **Software E
 
 ## Features
 
-- Registration, login, and profile with JWT authentication; roles `USER` and `ADMIN` (RBAC).
+- Registration and login with bcrypt; short-lived JWT access tokens (15 min) with refresh-token rotation (7 days); roles `USER` and `ADMIN` (RBAC).
 - Personal catalog: add, edit (`PUT`/`PATCH`), hide, and delete books.
 - Search by title, author, genre and city (proximity), showing each owner's reliability rating.
 - Loan lifecycle: request (with message), accept/reject, cancel, handover with due date, two-party return confirmation.
@@ -17,16 +17,17 @@ REST API for **BookLoop**, a book-sharing application built for the **Software E
 - GDPR: data export and account deletion (soft delete with anonymisation, refused while a loan is active).
 - Audit log of sensitive actions (account creation/deletion/suspension, reports).
 - Atomic, conditional MongoDB updates for competing loan acceptances (HTTP 409 for the loser).
-- MVC structure (Mongoose models, controllers, minimal routes); unit and integration tests.
+- Secure coding: helmet security headers, request logging (morgan), rate limiting (express-rate-limit), NoSQL-injection sanitizing, Zod validation.
+- MVC structure (Mongoose models, controllers, minimal routes); unit, integration and end-to-end tests with a coverage quality gate.
 
 ## Technology stack
 
-- Node.js 24, Express 5, TypeScript
+- Node.js 24, Express 5, TypeScript, **ES modules** (`"type": "module"`, imports with the `.js` extension)
 - MongoDB (Atlas in production, Docker locally) and Mongoose 9
-- Zod for request validation
-- JWT and bcrypt for authentication
-- Docker / Docker Compose
-- Vitest and Supertest
+- Third-party middleware: `cors`, `helmet`, `morgan`, `express-rate-limit`
+- Zod for request validation; JWT (`jsonwebtoken`) and bcrypt for authentication
+- Vitest, Supertest and `@vitest/coverage-v8`; ESLint; nodemon in development
+- Docker / Docker Compose; GitHub Actions (CI and release to GHCR)
 
 ## Prerequisites
 
@@ -44,8 +45,9 @@ Copy-Item .env.example .env
 ```
 
 ```dotenv
-MONGO_URI=mongodb+srv://<user>:<db_password>@<cluster>.mongodb.net/bookloop?retryWrites=true&w=majority
+MONGODB_URI=mongodb+srv://<user>:<db_password>@<cluster>.mongodb.net/bookloop?retryWrites=true&w=majority
 JWT_SECRET=<64 hex characters: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))">
+JWT_REFRESH_SECRET=<another, different 64-hex-character secret>
 ```
 
 5. Start the API. The terminal must show:
@@ -89,7 +91,7 @@ npm.cmd run seed
 npm.cmd run dev
 ```
 
-With `MONGO_URI=mongodb://localhost:27017/bookloop` in `.env`. To run the API in Docker too: `docker compose up -d --build` (it uses `MONGO_URI` from `.env` when set, otherwise the `mongo` container).
+With `MONGODB_URI=mongodb://localhost:27017/bookloop` in `.env` (the older name `MONGO_URI` is still accepted). `npm run dev` uses **nodemon**: the server restarts on every change in `src/`. To run the API in Docker too: `docker compose up -d --build` (it uses `MONGODB_URI` from `.env` when set, otherwise the `mongo` container).
 
 ```powershell
 Invoke-RestMethod http://localhost:3000/api
@@ -106,7 +108,9 @@ Invoke-RestMethod http://localhost:3000/api/health/db
 | GET | `/api/health` | API health | No |
 | GET | `/api/health/db` | Database health | No |
 | POST | `/api/auth/register` | Register | No |
-| POST | `/api/auth/login` | Obtain JWT | No |
+| POST | `/api/auth/login` | Access token (15 min) + refresh token (7 days) | No |
+| POST | `/api/auth/refresh` | Rotate: refresh token → new token pair | No |
+| POST | `/api/auth/logout` | Revoke the session's refresh token | No |
 | GET | `/api/auth/me` | Current user | Yes |
 | GET | `/api/books?query=&genre=&location=` | Search available books | No |
 | GET | `/api/books/filters` | Available genres and cities | No |
@@ -160,7 +164,13 @@ Creates `admin@bookloop.test` (ADMIN), `alice@`, `bob@`, `chloe@bookloop.test` w
 }
 ```
 
-Send this body to `POST /api/auth/register`. Use `email` and `password` with `POST /api/auth/login`. On successful login the API returns a `token` and public `user` data. The issued JWT currently expires after **one hour**.
+Send this body to `POST /api/auth/register`. Use `email` and `password` with `POST /api/auth/login`, which returns:
+
+```json
+{ "accessToken": "…15 min…", "refreshToken": "…7 days…", "token": "same as accessToken", "user": { "id": "…", "role": "USER" } }
+```
+
+Send `Authorization: Bearer <accessToken>` on private routes. When it expires (`401 TOKEN_EXPIRED`), call `POST /api/auth/refresh` with `{ "refreshToken": "…" }`: you get a **new pair**, and the old refresh token stops working (rotation). Reusing an old refresh token is treated as theft: every session of that account is closed.
 
 ### Example: create a book
 
@@ -193,7 +203,7 @@ Loan status transitions and book modifications are checked on the server, not on
 
 | Collection | Model | Main fields |
 |---|---|---|
-| `users` | `User` | name, email (unique), passwordHash (never returned), role, location, phoneNumber, ratingAvg, isSuspended, deletedAt |
+| `users` | `User` | name, email (unique), passwordHash and refreshTokenIds (never returned), role, location, phoneNumber, ratingAvg, isSuspended, deletedAt |
 | `books` | `Book` | ownerId → User, title, author, genre, condition, photoUrl, status |
 | `loans` | `Loan` | bookId, borrowerId, lenderId, message, requestDate, startDate, dueDate, returnDate, status, borrowerConfirmed, lenderConfirmed, reminderSentAt, isActive |
 | `reviews` | `Review` | loanId, authorId, targetId, rating (1–5), comment |
@@ -216,27 +226,45 @@ JSON responses expose `id` (not `_id`) and the related documents (`owner`, `book
 
 ## Testing
 
-Vitest runs two projects:
+Vitest runs three projects, the three kinds of tests seen in class:
 
-| Project | Folder | What it tests | Needs MongoDB |
-|---|---|---|---|
-| `unit` | `tests/unit/` | pure functions (loan rules, text helpers), Zod validators, Mongoose models (validation, middleware, query helpers) | No |
-| `integration` | `tests/integration/` | HTTP requests through Express → controllers → Mongoose → MongoDB (Supertest) | Yes (`bookloop_test`) |
+| Project | Folder | What it tests | Tests | Needs MongoDB |
+|---|---|---|---:|---|
+| `unit` | `tests/unit/` | small isolated pieces: loan rules, text helpers, NoSQL sanitizing, JWT, Zod validators, Mongoose models, error middleware | 66 | No |
+| `integration` | `tests/integration/` | one module at a time over HTTP (Supertest): Express → controllers → Mongoose → MongoDB, plus helmet, rate limiting and token rotation | 97 | Yes |
+| `e2e` | `tests/e2e/` | complete user flows: signup → login → refresh → logout; search → borrow → return → review | 3 | Yes |
 
 ```powershell
-npm.cmd run test:unit          # 48 tests, ~2 s, no database
-npm.cmd run test:integration   # 83 tests against MongoDB
-npm.cmd test                   # both
+npm.cmd run test:unit          # ~2 s, no database
+npm.cmd run test:integration
+npm.cmd run test:e2e
+npm.cmd test                   # all three projects (166 tests)
+npm.cmd run test:coverage      # all tests + v8 coverage report in coverage/
+npm.cmd run test:watch         # re-runs on every change
+npm.cmd run lint               # ESLint
 ```
 
-**Safety:** integration tests empty the collections before each file. `tests/integration/setup.ts` loads `.env.test` only and refuses any database whose name does not end with `_test`. Create `.env.test` (never committed):
+**Coverage quality gate:** `test:coverage` fails below 80 % of lines, functions and statements, or 70 % of branches (current: lines 91 %, functions 91 %, statements 86 %, branches 73 %).
+
+**Safety:** integration and E2E tests empty the collections before each file. `tests/integration/setup.ts` loads `.env.test` only and refuses any database whose name does not end with `_test`. Create `.env.test` (never committed):
 
 ```dotenv
-MONGO_URI=mongodb://localhost:27017/bookloop_test
+MONGODB_URI=mongodb://localhost:27017/bookloop_test
 JWT_SECRET=<a test secret of at least 32 characters>
+JWT_REFRESH_SECRET=<another test secret of at least 32 characters>
+LOGIN_RATE_LIMIT_MAX=10000
+SIGNUP_RATE_LIMIT_MAX=10000
+REFRESH_RATE_LIMIT_MAX=10000
 ```
 
-The CI pipeline (GitHub Actions) starts a disposable `mongo:8` service and runs typecheck, build, unit tests, then integration tests.
+## CI/CD (GitHub Actions)
+
+| Workflow | Trigger | Steps |
+|---|---|---|
+| `ci.yml` | every pull request and push to `main` / `mern` | lint → typecheck → build → dependency scan (`npm audit`, high and critical) → unit tests → all tests with coverage (quality gate) → coverage report artifact → Docker image build |
+| `release.yml` | a version tag `vX.Y.Z` | build the Docker image and push it to the GitHub Container Registry (`ghcr.io/<owner>/bookloop-api:<version>` and `:latest`) |
+
+To publish a release: `git tag v1.0.0` then `git push origin v1.0.0`.
 
 ## Project architecture (MVC)
 
@@ -253,31 +281,44 @@ src/
   controllers/           Controller: validation, business rules, HTTP response
     auth  book  loan  review  profile  user  report  admin  health
   routes/                Routes: endpoint → middleware → controller, nothing else
-  middlewares/           JWT auth, RBAC, error translation
-  services/              cross-cutting: notifications (emails, reminders), audit log
+  middlewares/           auth (JWT), role (RBAC), security (helmet, morgan, NoSQL sanitizing),
+                         rateLimit (express-rate-limit), error (404 and error handler)
+  services/              cross-cutting: tokens (JWT issue/rotate/revoke), notifications, audit log
   validators/            Zod schemas for request bodies and queries
-  utils/                 pure helpers (loan rules, ids, text, errors)
+  utils/                 pure helpers (loan rules, ids, text, sanitizing, errors)
 tests/
   unit/
   integration/
+  e2e/
 ```
 
 - **Models** define the data and all database rules (indexes, hooks, helpers).
 - **Controllers** validate input, apply business rules and throw `HttpError`s; Express 5 forwards async errors to `error.middleware.ts`.
 - **Routes** only map endpoints to middleware and controllers.
 
+**Middleware order** (`app.ts`): `helmet` → `morgan` → `cors` → `express.json` → NoSQL sanitizing → `/api` routers (each adds `authMiddleware`, `requireRole`, rate limiters) → 404 → error handler `(err, req, res, next)`.
+
 ## Security and limitations
+
+| Course topic | In BookLoop |
+|---|---|
+| Input validation & sanitization | Zod schemas (type, length, format, required fields, `.trim()`), Mongoose validators, and a middleware that removes `$…` and dotted keys from JSON bodies: `{ "password": { "$ne": null } }` is answered `400`, never a login |
+| Password hashing | bcrypt, cost factor 12, in a Mongoose hook; the hash is never returned |
+| JWT expiration & rotation | access token 15 min (`JWT_SECRET`), refresh token 7 days (`JWT_REFRESH_SECRET`), rotated on each use; reuse of an old refresh token closes all sessions; logout revokes |
+| RBAC | `authMiddleware` + `requireRole("ADMIN")` on every admin route (`403` otherwise) |
+| Rate limiting | login: 5 **failed** attempts / 15 min / IP; signup: 3 / hour / IP; refresh: 30 / 15 min / IP → `429` |
+| Security headers | `helmet` (CSP, `X-Content-Type-Options`, HSTS…); `X-Powered-By` removed |
+| Logging | `morgan` (`dev` locally, `combined` in production) and structured JSON logs for emails and injection attempts |
+| Dependency scan | `npm audit` in CI fails the build on a high or critical vulnerability |
 
 - Never commit `.env`, `.env.test`, the Atlas URI, JWTs, passwords, or production secrets.
 - On Atlas, restrict **Network Access** to known IP addresses outside of class demos.
-- Passwords are hashed with bcrypt and protected routes validate JWTs.
-- Ownership and loan transitions are enforced by the API.
-- CORS, rate limiting, dependency review, deployment hardening, monitoring, and comprehensive concurrency testing require further work before production.
+- Rate-limit counters live in memory: with several API instances, a shared store (e.g. Redis) would be needed.
 - Proximity search is by city (approximate location, as accepted in the BRD), not by distance.
 - Encryption at rest is expected from the database host (disk encryption); it is not implemented in the application.
 
 ## Collaboration
 
-Use feature branches and pull requests when working as a team. Before merging, run the TypeScript checks, build, and tests.
+Use feature branches (`feature/BL-xx-…`) and pull requests; reference the backlog key in commit messages (`feat(BL-91): …`). Before merging, run `npm run lint`, `npm run typecheck`, `npm run build` and `npm run test:coverage`; the CI runs the same checks.
 
 **BookLoop — ESILV Software Engineering**
