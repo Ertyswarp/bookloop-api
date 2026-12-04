@@ -1,7 +1,7 @@
 import "dotenv/config";
-import app from "./app";
-import { connectToDb } from "./db/mongo";
-import { startReminderScheduler } from "./services/notification.service";
+import app from "./app.js";
+import { connectToDb } from "./db/mongo.js";
+import { startReminderScheduler } from "./services/notification.service.js";
 
 const port = Number(process.env.PORT) || 3000;
 

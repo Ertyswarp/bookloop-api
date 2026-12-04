@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { pingDb } from "../db/mongo";
+import { pingDb } from "../db/mongo.js";
 
 /** GET /api — message d'accueil affiché par le front (TP8). */
 export function getWelcome(_req: Request, res: Response) {

@@ -24,9 +24,10 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
-      # Atlas : définir MONGO_URI dans .env ; sinon, la base du conteneur `mongo`.
-      MONGO_URI: ${MONGO_URI:-mongodb://mongo:27017/bookloop}
+      # Atlas : définir MONGODB_URI dans .env ; sinon, la base du conteneur `mongo`.
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017/bookloop}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET is required}
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:

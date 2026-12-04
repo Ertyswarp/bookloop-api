@@ -5,8 +5,8 @@ import {
   type Model,
   type Types,
 } from "mongoose";
-import { jsonOptions } from "./json";
-import { User } from "./user.model";
+import { jsonOptions } from "./json.js";
+import { User } from "./user.model.js";
 
 export interface IReview {
   loanId: Types.ObjectId;

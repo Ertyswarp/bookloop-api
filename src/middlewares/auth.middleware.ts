@@ -1,53 +1,47 @@
 import type { Request, Response, NextFunction } from "express";
-import jwt, { type JwtPayload } from "jsonwebtoken";
-import { User } from "../models/user.model";
-import { isObjectId } from "../utils/ids";
+import jwt from "jsonwebtoken";
+import { User } from "../models/user.model.js";
+import { verifyAccessToken } from "../services/token.service.js";
 
-export function getJwtSecret(): string {
-  const secret = process.env.JWT_SECRET;
-
-  if (!secret || secret.length < 32) {
-    throw new Error("JWT_SECRET is missing or too short");
-  }
-
-  return secret;
-}
-
-/** Vérifie le JWT puis recharge l'utilisateur : un compte suspendu ou supprimé perd l'accès. */
+/**
+ * Authentification (cours : « Authentication → who the user is »).
+ * Vérifie l'access token, puis recharge l'utilisateur : un compte suspendu ou
+ * supprimé perd l'accès immédiatement, même avec un jeton encore valide.
+ */
 export async function authMiddleware(
   req: Request,
   res: Response,
   next: NextFunction
 ): Promise<void> {
-  const authorization = req.headers.authorization;
+  const authorization = req.get("authorization");
 
   if (!authorization?.startsWith("Bearer ")) {
     res.status(401).json({ error: "MISSING_TOKEN" });
     return;
   }
 
-  let userId: string;
+  let userId: string | null;
 
   try {
-    const decoded = jwt.verify(authorization.slice(7), getJwtSecret(), {
-      algorithms: ["HS256"],
-    });
-
-    const sub = typeof decoded === "string" ? undefined : (decoded as JwtPayload).sub;
-
-    if (!isObjectId(sub)) {
-      res.status(401).json({ error: "INVALID_TOKEN" });
+    userId = verifyAccessToken(authorization.slice(7));
+  } catch (error) {
+    if (error instanceof jwt.TokenExpiredError) {
+      // Le front échange alors son refresh token contre un nouvel access token.
+      res.status(401).json({ error: "TOKEN_EXPIRED" });
       return;
     }
 
-    userId = sub;
-  } catch (error) {
     if (error instanceof jwt.JsonWebTokenError) {
       res.status(401).json({ error: "INVALID_TOKEN" });
       return;
     }
 
     next(error);
+    return;
+  }
+
+  if (!userId) {
+    res.status(401).json({ error: "INVALID_TOKEN" });
     return;
   }
 

@@ -1,13 +1,13 @@
 import { Router } from "express";
-import { getDbHealth, getHealth, getWelcome } from "../controllers/health.controller";
-import adminRoutes from "./admin.routes";
-import authRoutes from "./auth.routes";
-import bookRoutes from "./book.routes";
-import loanRoutes from "./loan.routes";
-import profileRoutes from "./profile.routes";
-import reportRoutes from "./report.routes";
-import reviewRoutes from "./review.routes";
-import userRoutes from "./user.routes";
+import { getDbHealth, getHealth, getWelcome } from "../controllers/health.controller.js";
+import adminRoutes from "./admin.routes.js";
+import authRoutes from "./auth.routes.js";
+import bookRoutes from "./book.routes.js";
+import loanRoutes from "./loan.routes.js";
+import profileRoutes from "./profile.routes.js";
+import reportRoutes from "./report.routes.js";
+import reviewRoutes from "./review.routes.js";
+import userRoutes from "./user.routes.js";
 
 /** Toutes les routes de l'API, montées sous /api par app.ts. */
 const router = Router();

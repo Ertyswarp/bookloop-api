@@ -5,9 +5,9 @@ import {
   type Model,
   type Types,
 } from "mongoose";
-import { jsonOptions } from "./json";
-import type { AnyQuery } from "./query";
-import { containsIgnoreCase, equalsIgnoreCase } from "../utils/text";
+import { jsonOptions } from "./json.js";
+import type { AnyQuery } from "./query.js";
+import { containsIgnoreCase, equalsIgnoreCase } from "../utils/text.js";
 
 export const BOOK_STATUSES = ["AVAILABLE", "LOANED", "HIDDEN"] as const;
 export type BookStatus = (typeof BOOK_STATUSES)[number];

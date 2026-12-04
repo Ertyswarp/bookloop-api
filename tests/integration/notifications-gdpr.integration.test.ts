@@ -2,12 +2,12 @@ import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 
-import app from "../../src/app";
-import { AuditLog, Loan, User } from "../../src/models";
+import app from "../../src/app.js";
+import { AuditLog, Loan, User } from "../../src/models/index.js";
 import {
   outbox,
   sendDueReminders,
-} from "../../src/services/notification.service";
+} from "../../src/services/notification.service.js";
 
 describe("Notifications, due-date reminders and GDPR rights", () => {
   const suffix = randomUUID();

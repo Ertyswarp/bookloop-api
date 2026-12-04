@@ -6,14 +6,14 @@ import {
   type Types,
   type UpdateQuery,
 } from "mongoose";
-import { jsonOptions } from "./json";
-import type { AnyQuery } from "./query";
-import { PUBLIC_USER_FIELDS } from "./user.model";
+import { jsonOptions } from "./json.js";
+import type { AnyQuery } from "./query.js";
+import { PUBLIC_USER_FIELDS } from "./user.model.js";
 import {
   LOAN_STATUSES,
   isActiveLoanStatus,
   type LoanStatus,
-} from "../utils/loanRules";
+} from "../utils/loanRules.js";
 
 export interface ILoan {
   bookId: Types.ObjectId;

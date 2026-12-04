@@ -3,8 +3,8 @@
  * Ils sont purs : testés unitairement dans tests/unit/validators.test.ts.
  */
 import { z } from "zod";
-import { objectIdSchema } from "../utils/ids";
-import { isFutureIsoDate } from "../utils/loanRules";
+import { objectIdSchema } from "../utils/ids.js";
+import { isFutureIsoDate } from "../utils/loanRules.js";
 
 // --- Auth ---
 const email = z.email().transform((value) => value.toLowerCase());
@@ -19,6 +19,10 @@ export const loginSchema = z.object({
   email,
   password: z.string().min(1),
 });
+
+export const refreshTokenSchema = z
+  .object({ refreshToken: z.string().min(1).max(2048) })
+  .strict();
 
 // --- Livres ---
 export const createBookSchema = z

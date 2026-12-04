@@ -1,5 +1,5 @@
 import type { Types } from "mongoose";
-import { AuditLog, type AuditAction } from "../models/auditLog.model";
+import { AuditLog, type AuditAction } from "../models/auditLog.model.js";
 
 export interface AuditEntry {
   actorId: Types.ObjectId | string | null;

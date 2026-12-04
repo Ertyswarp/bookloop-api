@@ -1,7 +1,7 @@
 import type { ErrorRequestHandler, RequestHandler } from "express";
 import mongoose from "mongoose";
 import { ZodError, z } from "zod";
-import { HttpError, isDuplicateKeyError } from "../utils/httpError";
+import { HttpError, isDuplicateKeyError } from "../utils/httpError.js";
 
 /** Route inconnue sous /api. */
 export const notFoundMiddleware: RequestHandler = (_req, res) => {

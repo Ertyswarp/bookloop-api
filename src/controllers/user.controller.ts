@@ -1,9 +1,9 @@
 import type { Request, Response } from "express";
-import { Book } from "../models/book.model";
-import { Loan } from "../models/loan.model";
-import { Review } from "../models/review.model";
-import { User } from "../models/user.model";
-import { notFound, requireObjectId } from "../utils/httpError";
+import { Book } from "../models/book.model.js";
+import { Loan } from "../models/loan.model.js";
+import { Review } from "../models/review.model.js";
+import { User } from "../models/user.model.js";
+import { notFound, requireObjectId } from "../utils/httpError.js";
 
 /**
  * GET /api/users/:id — profil public (SRS 3.1.4) : note de fiabilité, avis reçus

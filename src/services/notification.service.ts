@@ -1,6 +1,6 @@
 import type { Types } from "mongoose";
-import { Loan } from "../models/loan.model";
-import { isOverdue, reminderLimit } from "../utils/loanRules";
+import { Loan } from "../models/loan.model.js";
+import { isOverdue, reminderLimit } from "../utils/loanRules.js";
 
 /**
  * NotificationService (SDD 3.2 / 6.1) : emails de confirmation et rappels.

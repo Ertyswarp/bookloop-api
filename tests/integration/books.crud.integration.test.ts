@@ -4,8 +4,8 @@
  */
 import request from "supertest";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import app from "../../src/app";
-import { Book, Loan, User } from "../../src/models";
+import app from "../../src/app.js";
+import { Book, Loan, User } from "../../src/models/index.js";
 
 const password = "BookLoop123!";
 

@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 
-import app from "../../src/app";
-import { AuditLog, User } from "../../src/models";
+import app from "../../src/app.js";
+import { AuditLog, User } from "../../src/models/index.js";
 
 describe("Reports, admin moderation and audit log", () => {
   const suffix = randomUUID();

@@ -1,10 +1,10 @@
 import type { Request, Response } from "express";
 import type { Types } from "mongoose";
-import { Book } from "../models/book.model";
-import { LOAN_POPULATE, Loan } from "../models/loan.model";
-import { ACTIVE_USER_FILTER, User } from "../models/user.model";
-import { notifyLoanEvent } from "../services/notification.service";
-import { createLoanSchema, startLoanSchema } from "../validators";
+import { Book } from "../models/book.model.js";
+import { LOAN_POPULATE, Loan } from "../models/loan.model.js";
+import { ACTIVE_USER_FILTER, User } from "../models/user.model.js";
+import { notifyLoanEvent } from "../services/notification.service.js";
+import { createLoanSchema, startLoanSchema } from "../validators/index.js";
 import {
   badRequest,
   conflict,
@@ -13,12 +13,12 @@ import {
   notFound,
   parse,
   requireObjectId,
-} from "../utils/httpError";
+} from "../utils/httpError.js";
 import {
   canTransition,
   endOfDayUtc,
   isFutureIsoDate,
-} from "../utils/loanRules";
+} from "../utils/loanRules.js";
 
 /*
  * Cycle de prêt (SRS 3.1.3, SDD 6.1).

@@ -5,8 +5,8 @@ import {
   type Model,
   type Types,
 } from "mongoose";
-import { jsonOptions } from "./json";
-import type { AnyQuery } from "./query";
+import { jsonOptions } from "./json.js";
+import type { AnyQuery } from "./query.js";
 
 export const REPORT_STATUSES = ["OPEN", "RESOLVED"] as const;
 export type ReportStatus = (typeof REPORT_STATUSES)[number];

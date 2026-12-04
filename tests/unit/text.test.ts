@@ -4,9 +4,9 @@ import {
   equalsIgnoreCase,
   escapeRegex,
   uniqueSortedValues,
-} from "../../src/utils/text";
-import { isObjectId } from "../../src/utils/ids";
-import { fitsBcryptLimit } from "../../src/utils/password";
+} from "../../src/utils/text.js";
+import { isObjectId } from "../../src/utils/ids.js";
+import { fitsBcryptLimit } from "../../src/utils/password.js";
 
 describe("escapeRegex", () => {
   it("neutralises regex metacharacters typed by a user", () => {

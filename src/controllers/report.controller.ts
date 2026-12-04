@@ -1,11 +1,11 @@
 import type { Request, Response } from "express";
-import { Book } from "../models/book.model";
-import { Loan } from "../models/loan.model";
-import { Report } from "../models/report.model";
-import { User } from "../models/user.model";
-import { logAudit } from "../services/audit.service";
-import { createReportSchema } from "../validators";
-import { badRequest, forbidden, notFound, parse } from "../utils/httpError";
+import { Book } from "../models/book.model.js";
+import { Loan } from "../models/loan.model.js";
+import { Report } from "../models/report.model.js";
+import { User } from "../models/user.model.js";
+import { logAudit } from "../services/audit.service.js";
+import { createReportSchema } from "../validators/index.js";
+import { badRequest, forbidden, notFound, parse } from "../utils/httpError.js";
 
 const currentUserId = (res: Response) => res.locals.user.id as string;
 

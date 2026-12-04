@@ -4,8 +4,8 @@ import {
 } from "vitest";
 import request from "supertest";
 
-import app from "../../src/app";
-import { Review, User } from "../../src/models";
+import app from "../../src/app.js";
+import { Review, User } from "../../src/models/index.js";
 
 describe("Reviews & Ratings integration", () => {
   const suffix = randomUUID();

@@ -7,8 +7,8 @@ import {
   listBooks,
   listMyBooks,
   updateBook,
-} from "../controllers/book.controller";
-import { authMiddleware } from "../middlewares/auth.middleware";
+} from "../controllers/book.controller.js";
+import { authMiddleware } from "../middlewares/auth.middleware.js";
 
 const router = Router();
 
