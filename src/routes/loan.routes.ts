@@ -8,8 +8,8 @@ import {
   requestLoan,
   returnLoan,
   startLoan,
-} from "../controllers/loan.controller";
-import { authMiddleware } from "../middlewares/auth.middleware";
+} from "../controllers/loan.controller.js";
+import { authMiddleware } from "../middlewares/auth.middleware.js";
 
 const router = Router();
 

@@ -4,9 +4,9 @@
  * Mot de passe commun : BookLoop123!
  */
 import "dotenv/config";
-import { connectToDb, disconnectFromDb } from "./mongo";
-import { Book } from "../models/book.model";
-import { User, type UserRole } from "../models/user.model";
+import { connectToDb, disconnectFromDb } from "./mongo.js";
+import { Book } from "../models/book.model.js";
+import { User, type UserRole } from "../models/user.model.js";
 
 const PASSWORD = "BookLoop123!";
 

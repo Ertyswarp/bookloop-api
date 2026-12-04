@@ -1,19 +1,19 @@
 import type { Request, Response } from "express";
 import type { Types } from "mongoose";
-import { AuditLog } from "../models/auditLog.model";
-import { Book } from "../models/book.model";
-import { Report } from "../models/report.model";
-import { User } from "../models/user.model";
-import { logAudit } from "../services/audit.service";
-import { sendDueReminders } from "../services/notification.service";
-import { reportFilterSchema, suspendSchema } from "../validators";
+import { AuditLog } from "../models/auditLog.model.js";
+import { Book } from "../models/book.model.js";
+import { Report } from "../models/report.model.js";
+import { User } from "../models/user.model.js";
+import { logAudit } from "../services/audit.service.js";
+import { sendDueReminders } from "../services/notification.service.js";
+import { reportFilterSchema, suspendSchema } from "../validators/index.js";
 import {
   badRequest,
   conflict,
   notFound,
   parse,
   requireObjectId,
-} from "../utils/httpError";
+} from "../utils/httpError.js";
 
 /*
  * Interface administrateur (SRS 2.3 / 6.1) : signalements, comptes, audit.

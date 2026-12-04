@@ -1,5 +1,5 @@
 import { Schema, model, type Types } from "mongoose";
-import { jsonOptions } from "./json";
+import { jsonOptions } from "./json.js";
 
 export const AUDIT_ACTIONS = [
   "ACCOUNT_CREATED",

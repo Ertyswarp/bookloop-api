@@ -1,22 +1,22 @@
 import type { Request, Response } from "express";
 import type { Types } from "mongoose";
-import { Book } from "../models/book.model";
-import { Loan } from "../models/loan.model";
-import { Report } from "../models/report.model";
-import { ACTIVE_USER_FILTER, PUBLIC_USER_FIELDS, User } from "../models/user.model";
+import { Book } from "../models/book.model.js";
+import { Loan } from "../models/loan.model.js";
+import { Report } from "../models/report.model.js";
+import { ACTIVE_USER_FILTER, PUBLIC_USER_FIELDS, User } from "../models/user.model.js";
 import {
   bookSearchSchema,
   createBookSchema,
   updateBookSchema,
-} from "../validators";
+} from "../validators/index.js";
 import {
   conflict,
   forbidden,
   notFound,
   parse,
   requireObjectId,
-} from "../utils/httpError";
-import { uniqueSortedValues } from "../utils/text";
+} from "../utils/httpError.js";
+import { uniqueSortedValues } from "../utils/text.js";
 
 const currentUserId = (res: Response) => res.locals.user.id as string;
 

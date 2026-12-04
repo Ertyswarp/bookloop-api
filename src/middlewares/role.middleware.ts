@@ -1,5 +1,5 @@
 import type { RequestHandler } from "express";
-import type { UserRole } from "../models/user.model";
+import type { UserRole } from "../models/user.model.js";
 
 /** Contrôle d'accès par rôle (RBAC, SRS 3.2.2). À placer après authMiddleware. */
 export function requireRole(...allowedRoles: UserRole[]): RequestHandler {

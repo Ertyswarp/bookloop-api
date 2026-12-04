@@ -4,8 +4,8 @@ import {
   exportMyData,
   getProfile,
   updateProfile,
-} from "../controllers/profile.controller";
-import { authMiddleware } from "../middlewares/auth.middleware";
+} from "../controllers/profile.controller.js";
+import { authMiddleware } from "../middlewares/auth.middleware.js";
 
 const router = Router();
 

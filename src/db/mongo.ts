@@ -3,15 +3,16 @@ import mongoose from "mongoose";
 /**
  * Connexion à MongoDB (Atlas en production, conteneur local en développement).
  *
- * MONGO_URI      : chaîne de connexion (mongodb+srv://… pour Atlas)
+ * MONGODB_URI    : chaîne de connexion (mongodb+srv://… pour Atlas), comme dans le cours ;
+ *                  MONGO_URI reste accepté (ancien nom).
  * MONGO_DB_NAME  : nom de base, optionnel ; prioritaire sur celui de l'URI
  */
 export async function connectToDb(
-  uri = process.env.MONGO_URI,
+  uri = process.env.MONGODB_URI ?? process.env.MONGO_URI,
   { silent = false }: { silent?: boolean } = {}
 ): Promise<string> {
   if (!uri) {
-    throw new Error("MONGO_URI is not configured");
+    throw new Error("MONGODB_URI is not configured");
   }
 
   const dbName = process.env.MONGO_DB_NAME?.trim() || undefined;

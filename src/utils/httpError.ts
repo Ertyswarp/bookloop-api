@@ -1,5 +1,5 @@
 import type { ZodType, z } from "zod";
-import { isObjectId } from "./ids";
+import { isObjectId } from "./ids.js";
 
 /**
  * Erreur métier levée par un contrôleur ; le middleware d'erreurs la traduit

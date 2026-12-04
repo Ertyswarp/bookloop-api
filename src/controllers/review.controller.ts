@@ -1,14 +1,14 @@
 import type { Request, Response } from "express";
-import { Loan } from "../models/loan.model";
-import { Review } from "../models/review.model";
-import { createReviewSchema } from "../validators";
+import { Loan } from "../models/loan.model.js";
+import { Review } from "../models/review.model.js";
+import { createReviewSchema } from "../validators/index.js";
 import {
   conflict,
   forbidden,
   isDuplicateKeyError,
   notFound,
   parse,
-} from "../utils/httpError";
+} from "../utils/httpError.js";
 
 const currentUserId = (res: Response) => res.locals.user.id as string;
 
