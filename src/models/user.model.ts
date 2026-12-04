@@ -5,9 +5,9 @@ import {
   type HydratedDocument,
   type Model,
 } from "mongoose";
-import { jsonOptions } from "./json";
-import type { AnyQuery } from "./query";
-import { equalsIgnoreCase } from "../utils/text";
+import { jsonOptions } from "./json.js";
+import type { AnyQuery } from "./query.js";
+import { equalsIgnoreCase } from "../utils/text.js";
 
 export const USER_ROLES = ["USER", "ADMIN"] as const;
 export type UserRole = (typeof USER_ROLES)[number];
@@ -23,6 +23,8 @@ export interface IUser {
   ratingAvg: number | null;
   isSuspended: boolean;
   deletedAt: Date | null;
+  /** Identifiants (jti) des refresh tokens encore valides : un par session, 5 au plus. */
+  refreshTokenIds: string[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -69,10 +71,12 @@ const userSchema = new Schema<IUser, UserModel, UserMethods, UserQueryHelpers>(
     ratingAvg: { type: Number, default: null },
     isSuspended: { type: Boolean, default: false },
     deletedAt: { type: Date, default: null },
+    // Rotation des refresh tokens (cours : JWT expiration & rotation) ; jamais renvoyé.
+    refreshTokenIds: { type: [String], default: [], select: false },
   },
   {
     timestamps: true,
-    toJSON: jsonOptions(["passwordHash", "password"]),
+    toJSON: jsonOptions(["passwordHash", "password", "refreshTokenIds"]),
   }
 );
 

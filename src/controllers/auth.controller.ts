@@ -1,17 +1,21 @@
 import type { Request, Response } from "express";
-import jwt from "jsonwebtoken";
-import { User } from "../models/user.model";
-import { getJwtSecret } from "../middlewares/auth.middleware";
-import { logAudit } from "../services/audit.service";
-import { loginSchema, registerSchema } from "../validators";
+import { User } from "../models/user.model.js";
+import { logAudit } from "../services/audit.service.js";
+import {
+  InvalidRefreshTokenError,
+  issueTokens,
+  revokeRefreshToken,
+  rotateTokens,
+} from "../services/token.service.js";
+import { loginSchema, refreshTokenSchema, registerSchema } from "../validators/index.js";
 import {
   conflict,
   forbidden,
   isDuplicateKeyError,
   parse,
   unauthorized,
-} from "../utils/httpError";
-import { fitsBcryptLimit } from "../utils/password";
+} from "../utils/httpError.js";
+import { fitsBcryptLimit } from "../utils/password.js";
 
 /** POST /api/auth/register */
 export async function register(req: Request, res: Response) {
@@ -56,7 +60,11 @@ export async function register(req: Request, res: Response) {
   });
 }
 
-/** POST /api/auth/login — renvoie un JWT valable une heure. */
+/**
+ * POST /api/auth/login — vérifie le mot de passe avec bcrypt, puis renvoie
+ * un access token (15 min) et un refresh token (7 jours).
+ * `token` reste renvoyé, identique à `accessToken`, pour les clients existants.
+ */
 export async function login(req: Request, res: Response) {
   const data = parse(loginSchema, req.body);
 
@@ -70,15 +78,39 @@ export async function login(req: Request, res: Response) {
     throw forbidden("ACCOUNT_DISABLED");
   }
 
-  const token = jwt.sign({ sub: user.id, role: user.role }, getJwtSecret(), {
-    expiresIn: "1h",
-    algorithm: "HS256",
-  });
+  const { accessToken, refreshToken } = await issueTokens({ id: user.id, role: user.role });
 
   res.status(200).json({
-    token,
+    token: accessToken,
+    accessToken,
+    refreshToken,
     user: { id: user.id, name: user.name, email: user.email, role: user.role },
   });
+}
+
+/**
+ * POST /api/auth/refresh — rotation : un refresh token valide est échangé contre
+ * une nouvelle paire ; l'ancien refresh token ne fonctionne plus.
+ */
+export async function refresh(req: Request, res: Response) {
+  const { refreshToken } = parse(refreshTokenSchema, req.body);
+
+  try {
+    const tokens = await rotateTokens(refreshToken);
+    res.status(200).json({ token: tokens.accessToken, ...tokens });
+  } catch (error) {
+    if (error instanceof InvalidRefreshTokenError) throw unauthorized("INVALID_REFRESH_TOKEN");
+    throw error;
+  }
+}
+
+/** POST /api/auth/logout — révoque le refresh token de la session. */
+export async function logout(req: Request, res: Response) {
+  const { refreshToken } = parse(refreshTokenSchema, req.body);
+
+  await revokeRefreshToken(refreshToken);
+
+  res.status(204).send();
 }
 
 /** GET /api/auth/me */
