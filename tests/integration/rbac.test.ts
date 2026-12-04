@@ -7,8 +7,8 @@ import {
   } from "vitest";
 import request from "supertest";
 import { randomUUID } from "node:crypto";
-import app from "../../src/app";
-import { User } from "../../src/models";
+import app from "../../src/app.js";
+import { User } from "../../src/models/index.js";
 
 describe("RBAC API", () => {
   const email = `rbac-${randomUUID()}@example.com`;

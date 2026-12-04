@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 
-import app from "../../src/app";
-import { Book, Loan } from "../../src/models";
+import app from "../../src/app.js";
+import { Book, Loan } from "../../src/models/index.js";
 
 describe("Loan concurrency", () => {
   const suffix = randomUUID();

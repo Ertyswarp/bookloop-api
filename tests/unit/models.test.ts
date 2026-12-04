@@ -5,11 +5,11 @@
 import { Types } from "mongoose";
 import { describe, expect, it } from "vitest";
 import type { Error as MongooseError } from "mongoose";
-import { Book } from "../../src/models/book.model";
-import { Loan } from "../../src/models/loan.model";
-import { Report } from "../../src/models/report.model";
-import { Review } from "../../src/models/review.model";
-import { User } from "../../src/models/user.model";
+import { Book } from "../../src/models/book.model.js";
+import { Loan } from "../../src/models/loan.model.js";
+import { Report } from "../../src/models/report.model.js";
+import { Review } from "../../src/models/review.model.js";
+import { User } from "../../src/models/user.model.js";
 
 const ownerId = new Types.ObjectId();
 

@@ -7,7 +7,7 @@ import {
   startLoanSchema,
   updateBookSchema,
   updateProfileSchema,
-} from "../../src/validators";
+} from "../../src/validators/index.js";
 
 const VALID_ID = "6b0e88b5c9eb3c8fcc75de99";
 

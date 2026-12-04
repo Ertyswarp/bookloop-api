@@ -6,7 +6,7 @@ import {
   isFutureIsoDate,
   isOverdue,
   reminderLimit,
-} from "../../src/utils/loanRules";
+} from "../../src/utils/loanRules.js";
 
 describe("canTransition (cycle de prêt)", () => {
   it("allows the happy path requested → accepted → ongoing → returned", () => {

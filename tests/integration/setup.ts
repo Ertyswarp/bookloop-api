@@ -1,5 +1,5 @@
 /**
- * Préparation commune aux tests d'intégration (Express + contrôleurs + Mongoose + MongoDB).
+ * Préparation commune aux tests d'intégration et E2E (Express + contrôleurs + Mongoose + MongoDB).
  *
  * - charge .env.test (jamais .env) ;
  * - refuse toute base dont le nom ne finit pas par « _test » : les tests vident la base ;
@@ -9,8 +9,8 @@
 import { config } from "dotenv";
 import mongoose from "mongoose";
 import { afterAll, beforeAll } from "vitest";
-import { connectToDb, disconnectFromDb } from "../../src/db/mongo";
-import "../../src/models";
+import { connectToDb, disconnectFromDb } from "../../src/db/mongo.js";
+import "../../src/models/index.js";
 
 const loaded = config({ path: ".env.test", override: true, quiet: true });
 
@@ -18,12 +18,14 @@ if (loaded.error) {
   throw new Error("Cannot load .env.test (see README, section Tests)");
 }
 
-if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
-  throw new Error("A test JWT_SECRET of at least 32 characters is required");
+for (const name of ["JWT_SECRET", "JWT_REFRESH_SECRET"]) {
+  if ((process.env[name] ?? "").length < 32) {
+    throw new Error(`A test ${name} of at least 32 characters is required`);
+  }
 }
 
 beforeAll(async () => {
-  const dbName = await connectToDb(process.env.MONGO_URI, { silent: true });
+  const dbName = await connectToDb(undefined, { silent: true });
 
   if (!dbName.endsWith("_test")) {
     await disconnectFromDb();
